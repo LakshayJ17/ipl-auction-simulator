@@ -6,7 +6,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const TBY = Object.fromEntries(TEAMS.map(t => [t.id, t]));
 const fmt = Auction.fmt;
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const HAMMER_PACES = [[3500, 'Slow'], [2200, 'Normal'], [1200, 'Quick']];
 const G = { hammer: 2200, userId: null, speed: 1, teams: null, season: null, forecast: null, screen: 'home', auctionDone: false, year: 2027, tradeHistory: [] };
 
@@ -29,12 +29,17 @@ function toast(msg, ms = 2600) {
 let modalLocked = false;
 function modal(html, opts = {}) {
   const m = $('#modal');
-  m.innerHTML = `<div class="box ${opts.wide ? 'wide' : ''}">${html}</div>`;
+  m.innerHTML = `<div class="box ${opts.wide ? 'wide' : ''}" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
   m.classList.remove('hidden');
   modalLocked = !!opts.locked;
+  // the page behind can't be focused, tabbed to or pressed while a window is open
+  // (otherwise Enter/Tab could re-press buttons behind a locked RTM prompt and freeze the auction)
+  setBehind(true);
+  if (!m.contains(document.activeElement)) m.firstElementChild.focus({ preventScroll: true });
   return m;
 }
-function closeModal() { const m = $('#modal'); m.classList.add('hidden'); m.innerHTML = ''; modalLocked = false; if (G.onModalClose) { const f = G.onModalClose; G.onModalClose = null; f(); } }
+function setBehind(off) { for (const id of ['screen', 'topbar']) { const el = document.getElementById(id); if (el) el.inert = off; } }
+function closeModal() { const m = $('#modal'); m.classList.add('hidden'); m.innerHTML = ''; modalLocked = false; setBehind(false); if (G.onModalClose) { const f = G.onModalClose; G.onModalClose = null; f(); } }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && !modalLocked) closeModal(); });
 const modalOpen = () => !$('#modal').classList.contains('hidden');
 const oversStr = Engine.oversStr;
@@ -57,7 +62,7 @@ const RULES_HTML = `
   <div class="rules">
     <div class="panel"><h3>💰 Purse & squad</h3>
       <p><b>₹120 Cr</b> purse per franchise. <b>No retentions</b>. Every player is in the pool.</p>
-      <p>Squad of <b>18–25</b> players, max <b>8 overseas</b>. At most <b>4 overseas</b> can be on the field.</p>
+      <p>Squad of <b>18–25</b> players, max <b>8 overseas</b>. At most <b>4 overseas</b> can be on the field. You need a wicketkeeper, so with no keeper yet your 25th slot is kept for one.</p>
       <p>Bid increments: +₹5 L below ₹1 Cr, +₹10 L to ₹2 Cr, +₹20 L to ₹3 Cr, then +₹25 L.</p></div>
     <div class="panel"><h3>🃏 Right To Match (new rule)</h3>
       <p>Each team has <b>6 RTM cards</b> (as in the real 2025 mega auction with no retentions): at most <b>5 on capped</b> and <b>2 on uncapped</b> players from its <b>2026 squad</b>.</p>
@@ -115,7 +120,7 @@ const inst = () => { const S = AS(); return S.simAll || (S.lot && (S.lot.instant
 function startAuction() { renderPool(); }
 
 function beginAuction() {
-  G.screen = 'auction'; G.auctionDone = false;
+  G.screen = 'auction'; G.auctionDone = false; G.skipToMatches = false; G.squadAtSkip = 0;
   Auction.init(G.userId, {
     onSet, onLot, onBid: (lot) => { if (!inst()) { updateBid(lot, true); updateTeams(); } },
     onGoing: (lot) => { if (!inst()) updateBid(lot); },
@@ -317,17 +322,23 @@ function stopSimNow() {
 function customBidModal() {
   const c = Auction.userCanBid();
   if (!c.ok) { toast(c.why || 'You cannot bid right now'); return; }
-  modal(`<h2>Bid a custom amount</h2><p class="muted">Minimum ${fmt(c.amt)} · Your max ${fmt(Auction.hardCap(AS().teams[G.userId]))}</p>
+  const lot = AS().lot; // the bid is for this player only, even if the auction moves on while the window is open
+  const maxBid = () => { const c2 = Auction.userCanBid(); return c2.ok ? Auction.ladderDown(c2.amt, Auction.hardCap(AS().teams[G.userId])) : 0; };
+  modal(`<h2>Bid a custom amount</h2><p>For <b>${esc(lot.p.name)}</b></p><p class="muted">Minimum ${fmt(c.amt)} · Your max ${fmt(maxBid())}</p>
     <div class="row"><input type="number" id="customBid" step="0.25" inputmode="decimal" placeholder="₹ Cr, e.g. 12.5" style="flex:1;min-width:0"><button class="primary" id="customBidBtn">Bid</button></div>
     <div class="row" style="justify-content:flex-end;margin-top:10px"><button data-close>Cancel</button></div>`);
   $('#customBid').focus();
   const go = () => {
     const v = Math.round(parseFloat($('#customBid').value) * 100);
+    if (AS().lot !== lot || lot.done || lot.closed) { toast(`Bidding on ${esc(lot.p.name)} has closed`); closeModal(); return; }
     const c2 = Auction.userCanBid();
-    if (!c2.ok) { toast(c2.why || 'Bidding has closed'); closeModal(); return; }
-    if (!v || v < c2.amt) { toast(`Minimum bid is ${fmt(c2.amt)}`); return; }
-    if (!Auction.userBidTo(v)) { toast('Not enough purse for that bid'); return; }
+    if (!c2.ok) { toast(esc(c2.why || 'Bidding has closed')); closeModal(); return; }
+    if (!Number.isFinite(v) || v < c2.amt) { toast(`Minimum bid is ${fmt(c2.amt)}`); return; }
+    if (v > maxBid()) { toast(`Your max bid is ${fmt(maxBid())}`); return; }
+    const placed = Math.max(c2.amt, Auction.ladderDown(c2.amt, v)); // what userBidTo(v, true) bids
+    if (!Auction.userBidTo(v, true)) { toast('Not enough purse for that bid'); return; }
     closeModal(); updateBid(AS().lot);
+    if (placed !== v) toast(`Bids go up in fixed steps, so you bid ${fmt(placed)}`);
   };
   $('#customBidBtn').onclick = go;
   $('#customBid').onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -343,10 +354,13 @@ function skipToMatches() {
   if (G.auctionDone) { if (G.screen === 'auction') renderPost(); return; }
   const U = AS().teams[G.userId], need = Math.max(0, 18 - U.squad.length);
   modal(`<h2>Skip to matches?</h2>
-    <p>The rest of the auction is simulated instantly.${need ? ` 🤖 Your AI manager keeps bidding for you with your <b>${fmt(U.purse)}</b> purse to complete the squad${Auction.hardCap(U) <= 30 ? '. Your purse is spent, so the remaining spots are filled at base price' : ''}.` : ''}</p>
+    <p>The rest of the auction is simulated instantly.${need ? ` 🤖 Your AI manager keeps bidding for you with your <b>${fmt(U.purse)}</b> purse to complete the squad${Auction.hardCap(U) <= 30 ? '. Your purse is spent, so the remaining spots are filled from the unsold players with what is left' : ''}.` : ''}</p>
     <p class="muted">Your XI is auto-picked. You can change it from the season screen.</p>
     <div class="row" style="justify-content:flex-end"><button data-close>Cancel</button><button class="primary" id="confSkip">🏏 Skip to matches</button></div>`);
-  $('#confSkip').onclick = () => { closeModal(); G.skipToMatches = true; G.squadAtSkip = U.squad.length; G.simFeed = []; Auction.finishNow(); updateSimButtons(); };
+  $('#confSkip').onclick = () => {
+    closeModal();
+    if (G.auctionDone) { skipToMatches(); return; } // the auction finished while this was open
+    G.skipToMatches = true; G.squadAtSkip = U.squad.length; G.simFeed = []; Auction.finishNow(); updateSimButtons(); };
 }
 const isSimming = () => { const S = AS(); return S.simAll || (S.lot && ((S.simSet && S.simSet === S.lot.set) || (S.skipSet && S.skipSet === S.lot.set))); };
 function updateSimButtons() {
@@ -558,7 +572,7 @@ function catCounts(players) {
 function budgetLine(U) {
   const toMin = Math.max(0, 18 - U.squad.length);
   if (!toMin) return `<div class="budget ok">✅ 18 reached · max bid ${fmt(Auction.hardCap(U))}</div>`;
-  if (Auction.hardCap(U) <= 30) return `<div class="budget bad">💸 Purse spent · <b>${toMin}</b> more needed for 18<br><span>Only ₹30 L players now. Any gaps are filled at base price at the end.</span></div>`;
+  if (Auction.hardCap(U) <= 30) return `<div class="budget bad">💸 Purse spent · <b>${toMin}</b> more needed for 18<br><span>Only ₹30 L players now. Any gaps are filled at the end from the unsold players, at base price or, if the purse is spent, for what is left.</span></div>`;
   const per = U.purse / toMin;
   const cls = per < 60 ? 'bad' : per < 150 ? 'warn' : 'ok';
   return `<div class="budget ${cls}" title="You need at least 18 players. Max bid ${fmt(Auction.hardCap(U))}">Need <b>${toMin}</b> more · ~<b>${fmt(Math.floor(per))}</b> each</div>`;
@@ -616,8 +630,12 @@ function askFinalRaise({ p, price, holder, max }) {
     $$('#modal button[data-v]').forEach(b => b.onclick = () => { closeModal(); res(+b.dataset.v); });
     $('#customBtn').onclick = () => {
       const v = Math.round(parseFloat($('#customRaise').value) * 100);
-      if (!v || v <= price) { toast('Enter an amount above the current price'); return; }
-      closeModal(); res(Math.min(v, max));
+      const min = price + Auction.inc(price), top = Auction.ladderDown(price, max);
+      if (!Number.isFinite(v) || v < min) { toast(`The smallest raise is to ${fmt(min)}`); return; }
+      if (v > max) { toast(`Your max is ${fmt(top)}`); return; }
+      const amt = Auction.ladderDown(price, v); // onto the bid steps, never above what was typed
+      if (amt <= price) { toast(`The smallest raise is to ${fmt(min)}`); return; }
+      closeModal(); res(amt);
     };
     $('#noRaise').onclick = () => { closeModal(); res(price); };
   });
@@ -673,7 +691,10 @@ function onDone() {
 document.addEventListener('keydown', e => {
   if (G.screen !== 'auction' || modalOpen() || G.auctionDone) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts (Cmd+S, Ctrl+J…) aren't bids or passes
   const k = e.key.toLowerCase();
+  if (k === ' ') e.preventDefault();
+  if (e.repeat) return; // holding a key down mustn't keep bidding
   if (k === ' ' || k === 'b') { e.preventDefault(); doBid(); }
   else if (k === 's' || k === 'x') doPass();
   else if (k === 'j') quickBid(100);
@@ -734,8 +755,15 @@ function teamIndex(team) {
 }
 
 function runForecast() {
-  G.forecast = Season.forecast(G.teams, 200, G.userId, G.year);
   const el = $('#forecastPanel'); if (!el) return;
+  const bad = Engine.validateSelection(myTeam().sel).errs[0];
+  if (bad) { // can't simulate an illegal XI (an empty one crashed the engine)
+    el.innerHTML = `<h3>Power rankings</h3><div class="muted">Fix your XI to see the rankings: ${esc(bad)}</div>
+      <div class="row" style="margin-top:8px"><button class="small" id="reFc">🔁 Re-run</button></div>`;
+    $('#reFc').onclick = () => runForecast();
+    return;
+  }
+  G.forecast = Season.forecast(G.teams, 200, G.userId, G.year);
   const myRank = G.forecast.findIndex(f => f.id === G.userId) + 1;
   const grades = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'D', 'F'];
   const g = grades[myRank - 1];
@@ -942,14 +970,15 @@ function renderSeason() {
       <div class="panel" style="margin-top:14px"><h3>Caps</h3>${capsMini(S)}</div>
     </div>
   </div></div>`;
-  if (mine) $('#watchBtn').onclick = () => { const r = Season.playNext(S, true); watchMatch(r.res, () => renderSeason()); };
-  $('#quickBtn').onclick = () => { const r = Season.playNext(S, true); if (mine) resultToast(r.res); renderSeason(); };
+  // a second press (e.g. Enter on a still-focused button) must not start another match or sim on top of an open one
+  if (mine) $('#watchBtn').onclick = () => { if (modalOpen()) return; const r = Season.playNext(S, true); watchMatch(r.res, () => renderSeason()); };
+  $('#quickBtn').onclick = () => { if (modalOpen()) return; const r = Season.playNext(S, true); if (mine) resultToast(r.res); renderSeason(); };
   $('#editXIBtn').onclick = openXIModal;
   if ($('#loanBtn')) $('#loanBtn').onclick = openLoans;
   $$('tr[data-team]').forEach(tr => tr.onclick = () => showSeasonTeam(tr.dataset.team));
-  $('#toMineBtn').onclick = () => { simUntil(() => { const f = Season.nextFixture(S); return !f || f.home === G.userId || f.away === G.userId; }, 'To your next match'); };
-  if ($('#endLeagueBtn')) $('#endLeagueBtn').onclick = () => simUntil(() => S.phase !== 'league', 'Simulating the league');
-  if ($('#endAllBtn')) $('#endAllBtn').onclick = () => simUntil(() => S.phase === 'done', 'Simulating to the Final');
+  $('#toMineBtn').onclick = () => { if (modalOpen()) return; simUntil(() => { const f = Season.nextFixture(S); return !f || f.home === G.userId || f.away === G.userId; }, 'To your next match'); };
+  if ($('#endLeagueBtn')) $('#endLeagueBtn').onclick = () => modalOpen() || simUntil(() => S.phase !== 'league', 'Simulating the league');
+  if ($('#endAllBtn')) $('#endAllBtn').onclick = () => modalOpen() || simUntil(() => S.phase === 'done', 'Simulating to the Final');
   $$('[data-tab]').forEach(b => b.onclick = () => { G.tab = b.dataset.tab; renderSeason(); });
   renderTab();
 }
@@ -1394,14 +1423,15 @@ const TRADE_RULES = `<ul class="rules-list">
   <li><b>When:</b> the window opens a month after the season and runs until a week before the auction, then reopens after the auction until a month before the next season. Nobody trades <b>during</b> an auction.</li>
   <li><b>Auction buys:</b> players bought at an auction can't be traded in the window straight after it. So after this game's mega auction, trading opens now, in the off-season.</li>
   <li><b>Deals:</b> a player-for-player swap, or a one-way <b>all-cash</b> deal. The player keeps his salary and purses adjust by the difference. Any transfer fee is private and doesn't touch the purse.</li>
-  <li><b>Limits:</b> each player can be traded once per window. Squads stay at 18–25 with at most 8 overseas, and no purse can go below zero.</li>
+  <li><b>Limits:</b> each player can be traded once per window. Squads stay at 18–25 with at most 8 overseas and at least one wicketkeeper, and no purse can go below zero.</li>
   <li><b>During the season:</b> no permanent trades. There's only the <b>mid-season loan window</b> (league matches 20–56) for players who have played fewer than 2 matches.</li></ul>`;
 function openTradeWindow() {
   G.tradeWin = Trade.open(G.teams, G.userId, G.year + 1);
   G.tradeWin.news.forEach(e => G.tradeHistory.push({ ...e, year: G.year + 1 }));
   G.tr = { partner: null, give: new Set(), get: new Set(), resp: null };
   renderTrades();
-  if (G.tradeWin.offers.length) setTimeout(() => toast(`📨 ${G.tradeWin.offers.length} trade offer${G.tradeWin.offers.length > 1 ? 's' : ''} waiting for you`, 3200), 400);
+  const nOff = G.tradeWin.offers.length; // read now: the window may be closed by the time the toast fires
+  if (nOff) setTimeout(() => { if (G.screen === 'trades') toast(`📨 ${nOff} trade offer${nOff > 1 ? 's' : ''} waiting for you`, 3200); }, 400);
 }
 function renderTrades() {
   G.screen = 'trades';
@@ -1472,15 +1502,21 @@ function renderTrades() {
     else { tr.give = new Set(sg.give.map(p => p.id)); tr.resp = { ok: false, kind: 'hint', html: `🤝 ${chip(P.id)} would accept ${sg.give.length ? names(sg.give) : '<b>cash</b> (his salary)'} for ${names(get)}. Tap <b>Propose</b> to do the deal.` }; }
     renderTrades();
   };
-  $$('[data-acc]').forEach(b => b.onclick = () => {
-    const o = win.offers[+b.dataset.acc];
+  // the offer list re-renders after each answer, so the 2nd click of a double-click would land on the NEXT offer
+  const settled = e => e.detail <= 1 && Date.now() - (G.trAnswered || 0) > 400;
+  $$('[data-acc]').forEach(b => b.onclick = ev => {
+    if (!settled(ev)) return;
+    G.trAnswered = Date.now();
+    const o = win.offers[+b.dataset.acc]; if (!o) return;
     const bad = Trade.check(win, G.userId, o.from, o.give, o.get);
     if (bad) { toast('⚠️ ' + esc(bad)); win.offers.splice(+b.dataset.acc, 1); renderTrades(); return; }
+    // squads may have changed since the offer was made, so the AI has to still want the deal
+    if (!Trade.propose(win, G.userId, o.from, o.give, o.get).accepted) { toast(`${chip(o.from)} have withdrawn that offer`); win.offers.splice(+b.dataset.acc, 1); renderTrades(); return; }
     const e = Trade.execute(win, G.userId, o.from, o.give, o.get);
     G.tradeHistory.push({ ...e, year: ny });
     toast(`🔁 Trade done with ${chip(o.from)}`); renderTrades();
   });
-  $$('[data-dec]').forEach(b => b.onclick = () => { win.offers.splice(+b.dataset.dec, 1); renderTrades(); });
+  $$('[data-dec]').forEach(b => b.onclick = ev => { if (!settled(ev)) return; G.trAnswered = Date.now(); win.offers.splice(+b.dataset.dec, 1); renderTrades(); });
   $$('[data-load]').forEach(b => b.onclick = () => { const o = win.offers[+b.dataset.load]; tr.partner = o.from; tr.give = new Set(o.give.map(p => p.id)); tr.get = new Set(o.get.map(p => p.id)); tr.resp = null; renderTrades(); });
   $('#trDone').onclick = () => {
     for (const T of G.teams) if (T.id !== G.userId) T.sel = Engine.autoSelect(T.squad);
@@ -1547,6 +1583,7 @@ const LOAN_RULES = `Open after league match ${Season.LOAN.open} until match ${Se
 G.loanCat = 'ALL';
 function openLoans() {
   const S = G.season, me = S.teams[G.userId];
+  if (G.loanNoAt !== S.idx) { G.loanNo = null; G.loanNoAt = S.idx; } // a refusal holds until the next match: form and injuries change minds
   const rows = [];
   for (const id of S.ids) if (id !== G.userId) for (const p of S.teams[id].squad) {
     if (G.loanCat !== 'ALL' && p.cat !== G.loanCat) continue;
@@ -1570,7 +1607,8 @@ function openLoans() {
     const from = b.dataset.from, p = S.teams[from].squad.find(x => x.id === +b.dataset.borrow);
     const why = Season.loanCheck(S, p, from, G.userId);
     if (why) { toast('⚠️ ' + esc(why)); return; }
-    const j = Trade.lendJudge(from, S.teams[from].squad, p, S.form);
+    // the lending club judges from the players it can actually pick (injured ones don't count)
+    const j = Trade.lendJudge(from, S.teams[from].squad.filter(x => !Season.injured(S, x)), p, S.form);
     if (!j.ok) { (G.loanNo = G.loanNo || {})[p.id] = j.why; openLoans(); return; }
     Season.loan(S, p, from, G.userId);
     closeModal(); renderSeason();
@@ -1585,7 +1623,8 @@ function openXIModal() {
   modal(`<h2>✏️ Change your Playing XI</h2><p class="muted">Changes apply from your next match.</p><div id="selEditor"></div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="xiCancel">Cancel</button><button class="primary" id="xiSave">Save XI</button></div>`, { wide: true, locked: true });
   renderSelEditor();
-  $('#xiCancel').onclick = () => { tm.sel = backup; G.editSeason = false; closeModal(); };
+  // the editor changes the selection in place, and the season shares that object, so Cancel restores both
+  $('#xiCancel').onclick = () => { tm.sel = backup; if (G.season) G.season.teams[G.userId].sel = backup; G.editSeason = false; closeModal(); };
   $('#xiSave').onclick = () => {
     const v = Engine.validateSelection(tm.sel);
     if (v.errs.length) { toast('⚠️ ' + esc(v.errs[0])); return; }

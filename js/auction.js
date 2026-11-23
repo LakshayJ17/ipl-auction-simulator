@@ -19,9 +19,16 @@ const Auction = (() => {
     return '₹' + l + ' L';
   }
   // round a lakh amount UP onto the legal bid ladder starting from `from`
+  // (targets are capped at ₹1000 Cr so a huge typed amount can't spin this loop for minutes)
   function ladder(from, target) {
-    let a = from;
+    let a = from; target = Math.min(target, 100000);
     while (a < target) a += inc(a);
+    return a;
+  }
+  // the highest amount on the ladder from `from` that doesn't go past `target`
+  function ladderDown(from, target) {
+    let a = from; target = Math.min(target, 100000);
+    while (a + inc(a) <= target) a += inc(a);
     return a;
   }
 
@@ -55,7 +62,10 @@ const Auction = (() => {
 
   /* ---------------- Team helpers ---------------- */
   const ovsCount = T => T.squad.filter(s => s.p.ovs).length;
-  const canHold = (T, p) => T.squad.length < MAX_SQUAD && (!p.ovs || ovsCount(T) < MAX_OVS);
+  // a squad needs a wicketkeeper to name a legal XI, so the 25th slot is kept for one
+  const hasWK = T => T.squad.some(s => s.p.role === 'WK');
+  const wkSlotOK = (T, p) => p.role === 'WK' || hasWK(T) || T.squad.length < MAX_SQUAD - 1;
+  const canHold = (T, p) => T.squad.length < MAX_SQUAD && (!p.ovs || ovsCount(T) < MAX_OVS) && wkSlotOK(T, p);
   // real rule: 6 RTMs (no retentions), at most 5 on capped and 2 on uncapped players
   const canRTM = (T, p) => T.rtm > 0 && (p.unc ? T.rtmU < RTM_UNCAPPED : T.rtmC < RTM_CAPPED);
   const hardCap = T => T.purse - 30 * Math.max(0, MIN_SQUAD - T.squad.length - 1);
@@ -525,10 +535,11 @@ const Auction = (() => {
     const pool = () => S.unsold.slice().sort((a, b) => b.ovr - a.ovr);
     for (const id of S.order) {
       const T = S.teams[id];
-      while (T.squad.length < MIN_SQUAD) {
-        const left = MIN_SQUAD - T.squad.length;
+      // up to 18 players, and always at least one wicketkeeper
+      while (T.squad.length < MIN_SQUAD || (!hasWK(T) && T.squad.length < MAX_SQUAD)) {
+        const left = Math.max(1, MIN_SQUAD - T.squad.length);
         const budget = T.purse - 30 * (left - 1);
-        const cands = pool().filter(p => canHold(T, p));
+        const cands = pool().filter(p => canHold(T, p) && (hasWK(T) || p.role === 'WK'));
         if (!cands.length) break;
         // best affordable player; otherwise the cheapest available at whatever the purse allows
         // best player at base price that still leaves ₹30 L for every other empty slot;
@@ -555,6 +566,7 @@ const Auction = (() => {
     if (lot.passed) return { ok: false, why: 'You passed on this player' };
     if (U.squad.length >= MAX_SQUAD) return { ok: false, why: 'Squad full (25)' };
     if (lot.p.ovs && ovsCount(U) >= MAX_OVS) return { ok: false, why: 'Overseas quota full (8)' };
+    if (!wkSlotOK(U, lot.p)) return { ok: false, why: 'Your last slot is kept for a wicketkeeper' };
     const amt = nextAmount(lot);
     if (amt > hardCap(U)) return { ok: false, why: 'Not enough purse' };
     return { ok: true, amt };
@@ -571,10 +583,13 @@ const Auction = (() => {
     return true;
   }
   // bid straight to a chosen amount (snapped onto the legal ladder)
-  function userBidTo(target) {
+  // `down`: snap to the ladder step at or below the target (custom bids never cost more than typed)
+  function userBidTo(target, down) {
     const c = userCanBid(); if (!c.ok) return false;
-    const amt = Math.max(c.amt, ladder(c.amt, target));
-    if (amt > hardCap(S.teams[S.userId])) return false;
+    const cap = hardCap(S.teams[S.userId]);
+    if (!(target <= cap)) return false; // over the max (or not a number): rejected before walking the ladder
+    const amt = Math.max(c.amt, down ? ladderDown(c.amt, target) : ladder(c.amt, target));
+    if (amt > cap) return false;
     placeBid(S.lot, S.userId, amt, amt > c.amt);
     checkDropouts(S.lot);
     wake();
@@ -601,7 +616,7 @@ const Auction = (() => {
 
   return {
     S, init, run, userBid, userBidTo, userCanBid, passLot, simLot, simSetNow, simAllNow, skipSetNow, finishNow, stopSim, setPaused,
-    fmt, inc, ladder, hardCap, canRTM, ovsCount, valuation, canHold, wake, baseValue, bestXI, slotVals,
+    fmt, inc, ladder, ladderDown, hardCap, canRTM, ovsCount, valuation, canHold, wake, baseValue, bestXI, slotVals,
     setSimDelay: v => { S.simDelay = v; },
     setSpeed: v => { S.speed = v; }, setHammer: v => { S.hammer = v; }, timeLeft, consts: { PURSE, MAX_SQUAD, MIN_SQUAD, MAX_OVS, RTM_CARDS },
   };

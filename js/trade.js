@@ -68,6 +68,10 @@ const Trade = (() => {
     if (aN < MIN_SQUAD || bN < MIN_SQUAD) return `That leaves ${aN < MIN_SQUAD ? A.short : B.short} below 18 players.`;
     const aO = ovs(A.squad) - ovs(give) + ovs(get), bO = ovs(B.squad) - ovs(get) + ovs(give);
     if (aO > MAX_OVS || bO > MAX_OVS) return `That gives ${aO > MAX_OVS ? A.short : B.short} more than 8 overseas players.`;
+    // a squad without a wicketkeeper can't name a legal XI
+    const wk = (sq, out, inn) => sq.filter(p => !out.includes(p)).concat(inn).some(p => p.role === 'WK');
+    if (!wk(A.squad, give, get)) return `That leaves ${A.short} without a wicketkeeper.`;
+    if (!wk(B.squad, get, give)) return `That leaves ${B.short} without a wicketkeeper.`;
     const out = give.reduce((s, p) => s + salary(A, p), 0), inn = get.reduce((s, p) => s + salary(B, p), 0);
     if (A.purse + out - inn < 0) return `${A.short} can't afford it: ${Au.fmt(inn - out)} more salary than the purse allows.`;
     if (B.purse + inn - out < 0) return `${B.short} can't afford it: ${Au.fmt(out - inn)} more salary than their purse allows.`;
@@ -114,9 +118,17 @@ const Trade = (() => {
   function fixSel(T, ai) {
     const has = p => T.squad.includes(p);
     const s = T.sel;
-    if (ai || !s || !s.xi.every(has) || (s.impact && !has(s.impact))) { T.sel = E.autoSelect(T.squad); return; }
+    if (ai || !s) { T.sel = E.autoSelect(T.squad); return; }
     if (s.batOrder) s.batOrder = s.batOrder.filter(id => T.squad.some(p => p.id === id));
     if (s.bowlPlan) s.bowlPlan = s.bowlPlan.map(id => T.squad.some(p => p.id === id) ? id : null);
+    if (!s.xi.every(has) || (s.impact && !has(s.impact))) {
+      // the user's XI: a like-for-like replacement for whoever left, the rest of the picks stay
+      // (the plan is patched separately: overs of anyone no longer in the 12 go back to auto)
+      const Se = _isNode ? require('./season.js') : Season;
+      const p = Se.patchSel({ ...s, bowlPlan: null }, T.squad);
+      if (p && s.bowlPlan) { const twelve = new Set([...p.xi, p.impact].filter(Boolean).map(x => x.id)); p.bowlPlan = s.bowlPlan.map(id => twelve.has(id) ? id : null); }
+      T.sel = p || E.autoSelect(T.squad);
+    }
   }
 
   // mid-season loans: will an AI club lend this player out for the rest of the season?

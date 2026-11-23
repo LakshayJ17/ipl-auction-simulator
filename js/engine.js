@@ -39,6 +39,9 @@ const Engine = (() => {
     if (bonus) for (const c of cands) c.v += bonus[c.p.id] || 0;
     cands.sort((a, b) => b.v - a.v);
     const used = new Set(); let ovs = 0; const chosen = [];
+    // the keeper goes in first, so the overseas cap can never squeeze him out (e.g. an overseas-only keeper)
+    const wk = cands.find(c => c.s === 'WK');
+    if (wk) { used.add(wk.p.id); slots.WK--; chosen.push(wk.p); if (wk.p.ovs) ovs++; }
     for (const c of cands) {
       if (chosen.length >= 12) break;
       if (used.has(c.p.id) || slots[c.s] <= 0) continue;
@@ -146,15 +149,23 @@ const Engine = (() => {
       if (xi.includes(impact)) errs.push('The Impact Player must come from the bench.');
       if (impact.ovs && ovsXI >= 4) errs.push('With 4 overseas in the XI, the Impact Player must be Indian.');
       const plan = impactPlan(sel);
-      if (plan.partner) {
+      if (plan.partner && xi.some(p => p.role === 'WK')) {
         if (!plan.bs.start.some(p => p.role === 'WK')) errs.push(`${plan.flexBat.name} is your only keeper, so he can't sit out when you bowl first.`);
         if (!plan.bf.start.some(p => p.role === 'WK')) errs.push(`${plan.flexBowl.name} is your only keeper, so he can't sit out when you bat first.`);
         if (plan.bf.start.filter(p => p.ovs).length > 4 || plan.bs.start.filter(p => p.ovs).length > 4) errs.push('That impact pair would put 5 overseas in a starting XI.');
       }
     }
-    errs.push(...planIssues(sel.bowlPlan, xi.concat(impact ? [impact] : [])));
+    const pErr = planIssues(sel.bowlPlan, xi.concat(impact ? [impact] : []));
+    errs.push(...pErr);
     if (xi.length === 11) {
       const plan = impactPlan(sel);
+      // a plan can pass the per-over rules and still be impossible to finish, e.g. four bowlers' overs all planned
+      // and the last few left to one man. Check it against the XI that actually bowls after each toss result.
+      if (!pErr.length && sel.bowlPlan && sel.bowlPlan.some(id => id != null)) {
+        for (const [sc, when] of [[plan.bs, 'when you bowl first'], [plan.bf, 'when you bowl second']]) {
+          if (!planFinishable(sel.bowlPlan, sc.bowl)) { errs.push(`Your bowling plan can't be finished ${when}: the overs left over would need someone to bowl back-to-back or more than 4. Set a few more overs to Auto.`); break; }
+        }
+      }
       const bs = Math.min(plan.bf.bowl.filter(isBowlOption).length, plan.bs.bowl.filter(isBowlOption).length);
       if (bs < 5) warn.push(`Only ${bs} genuine bowling options. Part-timers will get smashed!`);
     }
@@ -189,6 +200,14 @@ const Engine = (() => {
     return arr;
   }
 
+  // can the innings be bowled legally with this plan and this fielding XI (planned overs taken whenever possible)?
+  function planFinishable(plan, field) {
+    const pool = bowlingPool(field);
+    const planOf = k => plan[k] != null ? field.find(p => p.id === plan[k] && p.bt) || null : null;
+    const everyone = pool.slice();
+    for (let k = 0; k < 20; k++) { const p = planOf(k); if (p && !everyone.includes(p)) everyone.push(p); }
+    return canFinish(0, null, new Map(everyone.map(x => [x.id, 4])), everyone, 20, planOf, new Map(), pool);
+  }
   function bowlingPool(set) {
     let pool = set.filter(p => p.bt && p.bowl >= 40).sort((a, b) => b.bowlR - a.bowlR).slice(0, 7);
     if (pool.length < 5) {
@@ -248,14 +267,62 @@ const Engine = (() => {
   };
 
   /* ---------------- Innings ---------------- */
-  // plan: the bowling side's over-by-over plan (ids), whose later overs are kept in reserve
-  function chooseBowler(over, pool, st, quota, maxOvers, plan, fixed) {
+  // Can overs from..maxOvers-1 still be bowled within quotas and without back-to-back overs?
+  // left: overs each bowler has left; planOf(k): the bowler planned for over k (taken whenever he can, as simInnings does).
+  // Count bound: with n overs to go, the last bowler can take at most floor(n/2) of them and anyone else ceil(n/2).
+  // Without a plan that bound is exact; with one, a small memoised search follows the plan.
+  // bowlers: everyone who may bowl (the pool plus planned part-timers); pool: who can take an unplanned over
+  function canFinish(from, last, left, bowlers, maxOvers, planOf, memo, pool) {
+    const n = maxOvers - from;
+    if (n <= 0) return true;
+    let cap = 0;
+    for (const x of bowlers) { const r = left.get(x.id); if (r > 0) cap += Math.min(r, x.id === last ? Math.floor(n / 2) : Math.ceil(n / 2)); }
+    if (cap < n) return false;
+    if (!planOf) return true;
+    const key = from + '|' + last + '|' + bowlers.map(x => left.get(x.id)).join(',');
+    if (memo.has(key)) return memo.get(key);
+    const want = planOf(from);
+    const opts = want && left.get(want.id) > 0 && want.id !== last ? [want] : (pool || bowlers).filter(x => left.get(x.id) > 0 && x.id !== last);
+    let ok = false;
+    for (const x of opts) {
+      left.set(x.id, left.get(x.id) - 1);
+      ok = canFinish(from + 1, x.id, left, bowlers, maxOvers, planOf, memo, pool);
+      left.set(x.id, left.get(x.id) + 1);
+      if (ok) break;
+    }
+    memo.set(key, ok);
+    return ok;
+  }
+  // plan: the bowling side's over-by-over plan (ids), whose later overs are kept in reserve; planOf(k): the planned bowler on the field
+  function chooseBowler(over, pool, st, quota, maxOvers, plan, planOf) {
     const deathStart = maxOvers - 5;
-    let best = null, bestS = -1e9;
     const top2 = pool.slice(0, 2);
     const later = new Map();
     if (plan) for (let k = over + 1; k < maxOvers; k++) if (plan[k] != null) later.set(plan[k], (later.get(plan[k]) || 0) + 1);
     const room = b => quota - (st.overs.get(b.id) || 0) - (later.get(b.id) || 0);
+    // never pick a bowler who leaves the rest of the innings impossible to cover without back-to-back overs
+    // (with exactly 5 bowlers the last one would otherwise bowl 17-20 in a row)
+    const n = maxOvers - over - 1, usedOf = x => st.overs.get(x.id) || 0;
+    let coverable = () => true;
+    if (n > 0 && !planOf) {
+      // the count bound, worked out once for the pool: after b bowls, he can take floor(n/2) of the rest, anyone else ceil(n/2)
+      const hi = Math.ceil(n / 2), lo = Math.floor(n / 2);
+      let total = 0; for (const x of pool) { const r = quota - usedOf(x); if (r > 0) total += Math.min(r, hi); }
+      coverable = b => { const r = quota - usedOf(b); return total - Math.min(r, hi) + Math.max(0, Math.min(r - 1, lo)) >= n; };
+    } else if (n > 0) {
+      const everyone = pool.slice();
+      for (let k = over + 1; k < maxOvers; k++) { const p = planOf(k); if (p && !everyone.includes(p)) everyone.push(p); }
+      const left = new Map(everyone.map(x => [x.id, quota - usedOf(x)])), memo = new Map();
+      coverable = b => {
+        left.set(b.id, left.get(b.id) - 1);
+        const ok = canFinish(over + 1, b.id, left, everyone, maxOvers, planOf, memo, pool);
+        left.set(b.id, left.get(b.id) + 1);
+        return ok;
+      };
+    }
+    const okMemo = new Map(); // checked lazily, best-scoring first, so the plan search runs as little as possible
+    const safe = b => { if (!okMemo.has(b)) okMemo.set(b, usedOf(b) < quota && b.id !== st.last && coverable(b)); return okMemo.get(b); };
+    const scored = [];
     for (const b of pool) {
       const used = st.overs.get(b.id) || 0;
       if (used >= quota || (room(b) <= 0 && pool.some(x => x !== b && room(x) > 0 && x.id !== st.last))) continue;
@@ -266,16 +333,23 @@ const Engine = (() => {
       if (over < 6) { if (has(b, 'PP')) s += 7; if (!b.spin) s += 2; else if (!has(b, 'PP')) s -= 3; }
       else if (over < deathStart) { if (b.spin) s += 5; if (has(b, 'MID')) s += 4; if (has(b, 'DTH') && left <= 2) s -= 12; if (top2.includes(b) && left <= 1) s -= 6; }
       else { if (has(b, 'DTH')) s += 8; if (b.spin) s -= 5; else s += 2; }
-      if (!fixed) s += rand() * 3;
-      if (s > bestS) { bestS = s; best = b; }
+      s += rand() * 3;
+      scored.push([s, b]);
     }
-    return best || pool[0];
+    scored.sort((a, b) => b[0] - a[0]);
+    // the best-scoring bowler who still leaves a legal finish; else anyone who does; else the best available
+    for (const [, b] of scored) if (safe(b)) return b;
+    for (const b of pool) if (safe(b)) return b;
+    return scored.length ? scored[0][1] : pool[0];
   }
 
   function simInnings(bs, fs, o) {
     const so = !!o.superOver;
-    const lineup = so ? bs.lineup.slice().sort((a, b) => (b.pow * 0.6 + b.bat * 0.4) - (a.pow * 0.6 + a.bat * 0.4)).slice(0, 3) : bs.lineup;
-    const pool = so ? [fs.bowlers.slice().sort((a, b) => (b.bowlR + (has(b, 'DTH') ? 6 : 0)) - (a.bowlR + (has(a, 'DTH') ? 6 : 0)))[0]] : fs.bowlers;
+    // Super Over: 3 batters and 1 bowler. In a repeat Super Over, the previous one's bowler and dismissed batters sit out.
+    const ban = so && o.soBan, okFor = side => p => !ban || !ban[side.id] || !ban[side.id].has(p.id);
+    const soBat = bs.lineup.filter(okFor(bs)), soBowl = fs.bowlers.filter(okFor(fs));
+    const lineup = so ? (soBat.length >= 2 ? soBat : bs.lineup).slice().sort((a, b) => (b.pow * 0.6 + b.bat * 0.4) - (a.pow * 0.6 + a.bat * 0.4)).slice(0, 3) : bs.lineup;
+    const pool = so ? [(soBowl.length ? soBowl : fs.bowlers).slice().sort((a, b) => (b.bowlR + (has(b, 'DTH') ? 6 : 0)) - (a.bowlR + (has(a, 'DTH') ? 6 : 0)))[0]] : fs.bowlers;
     const maxOvers = so ? 1 : 20, quota = so ? 1 : 4;
     const maxWk = so ? 2 : lineup.length - 1;
     const maxBalls = maxOvers * 6;
@@ -294,13 +368,14 @@ const Engine = (() => {
     let partnership = 0, pBalls = 0, freeHit = false;
 
     const target = o.target || 0;
+    const hasPlan = !!(fs.plan && fs.plan.some(id => id != null));
     for (let over = 0; over < maxOvers && wk < maxWk; over++) {
       if (target && runs >= target) break;
       // the captain's plan (user teams) decides who bowls this over, if that bowler can
-      const want = !so && fs.plan ? fs.plan[over] : null;
-      const planned = want != null ? fs.field.find(p => p.id === want && p.bt) : null;
+      const planOf = !so && hasPlan ? k => fs.plan[k] != null ? fs.field.find(p => p.id === fs.plan[k] && p.bt) || null : null : null;
+      const planned = planOf ? planOf(over) : null;
       const bw = planned && (st.overs.get(planned.id) || 0) < quota && planned.id !== st.last ? planned
-        : chooseBowler(over, pool, st, quota, maxOvers, so ? null : fs.plan);
+        : chooseBowler(over, pool, st, quota, maxOvers, so ? null : fs.plan, planOf);
       if (!bcards.has(bw.id)) bcards.set(bw.id, { p: bw, balls: 0, r: 0, w: 0, dots: 0, wd: 0, nb: 0 });
       const bc = bcards.get(bw.id);
       let legal = 0, overStart = runs;
@@ -479,14 +554,17 @@ const Engine = (() => {
     if (i2.runs > i1.runs) { winner = second.id; const w = (second.lineup.length - 1) - i2.wk; margin = `won by ${w} wicket${w === 1 ? '' : 's'} (${i2.maxBalls - i2.balls} balls left)`; }
     else if (i2.runs < i1.runs) { winner = first.id; const r = i1.runs - i2.runs; margin = `won by ${r} run${r === 1 ? '' : 's'}`; }
     else {
-      so = [];
-      for (let k = 0; k < 3 && !winner; k++) {
-        const s1 = simInnings(second, first, { ...base, superOver: true });
-        const s2 = simInnings(first, second, { ...base, superOver: true, target: s1.runs + 1 });
+      // IPL: Super Overs are repeated until there is a winner
+      so = []; let soBan = null;
+      for (let k = 0; k < 20 && !winner; k++) {
+        const s1 = simInnings(second, first, { ...base, superOver: true, soBan });
+        const s2 = simInnings(first, second, { ...base, superOver: true, target: s1.runs + 1, soBan });
         so.push([s1, s2]);
         if (s2.runs > s1.runs) winner = first.id; else if (s2.runs < s1.runs) winner = second.id;
+        const outs = inn => inn.bat.filter(c => c.out).map(c => c.p.id), bowled = inn => inn.bowl.map(b => b.p.id);
+        soBan = { [first.id]: new Set([...bowled(s1), ...outs(s2)]), [second.id]: new Set([...bowled(s2), ...outs(s1)]) };
       }
-      if (!winner) winner = rand() < 0.5 ? first.id : second.id;
+      if (!winner) winner = rand() < 0.5 ? first.id : second.id; // only after 20 tied Super Overs
       margin = 'won the Super Over';
     }
     const res = {

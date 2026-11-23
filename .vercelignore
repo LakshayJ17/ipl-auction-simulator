@@ -1,3 +1,22 @@
-# never publish private notes
+# Vercel ignores .gitignore once this file exists, so everything that must
+# never be uploaded or served is listed here too.
+
+# private notes
 PROJECT_DOSSIER.md
+
+# generated single-file build (local use only; inline scripts would also break the CSP)
+ipl-auction-single.html
+
+# Vercel project link, env, logs, deps
+.vercel
+.env
+.env.*
+*.log
+node_modules/
+
+# OS / editor junk
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

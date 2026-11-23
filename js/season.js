@@ -146,6 +146,7 @@ const Season = (() => {
     if (m >= LOAN.maxMatches) return `${p.name} has played ${m} matches this season. Only players with fewer than ${LOAN.maxMatches} can be loaned.`;
     if (injured(S, p)) return `${p.name} is injured.`;
     if (S.loans.filter(l => l.from === from && l.to === to).length >= LOAN.perPair) return `${A.short} have already loaned ${LOAN.perPair} players to ${B.short} this season.`;
+    if (A.squad.length <= 18) return `${A.short} can't go below 18 players.`;
     if (B.squad.length >= 25) return `${B.short} already have 25 players.`;
     if (p.ovs && B.squad.filter(x => x.ovs).length >= 8) return `${B.short} already have 8 overseas players.`;
     return null;
@@ -301,7 +302,7 @@ const Season = (() => {
     return Object.values(out).map(o => ({ id: o.id, avgPos: o.pos / n, avgPts: o.pts / n, top4: o.top4 / n, title: o.title / n })).sort((a, b) => a.avgPos - b.avgPos);
   }
 
-  return { create, playNext, nextFixture, standings, nrr, leaders, mvpPts, finishFor, forecast, ordinal, teamNews, loanWindow, loanCheck, loan, LOAN, TINFO, FINAL_VENUE };
+  return { create, playNext, nextFixture, standings, nrr, leaders, mvpPts, finishFor, forecast, ordinal, teamNews, loanWindow, loanCheck, loan, LOAN, TINFO, FINAL_VENUE, patchSel, injured };
 })();
 
 if (typeof module !== 'undefined' && typeof window === 'undefined') module.exports = Season;
