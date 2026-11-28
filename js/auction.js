@@ -40,25 +40,36 @@ const Auction = (() => {
   let wakeFn = null, resumeFn = null;
 
   /* ---------------- Setup ---------------- */
-  function init(userId, hooks, opts) {
+  // opts (all optional; without them it's the fantasy mega auction: empty squads, everyone in the pool):
+  //   teams: { [id]: { squad: [{ p, price, how }], purse, rtm, rtmC, rtmU } }  squads and purses going in
+  //                  (rtmC / rtmU count retentions too: at most 5 capped and 2 uncapped in all)
+  //   pool:  [players] up for auction        prev: { [playerId]: teamId } last season's team, for RTM
+  //   kind:  'mega' | 'mini'                 ovsFeeCap: lakh, the most an overseas player earns in a mini-auction
+  function init(userId, hooks, opts = {}) {
     S.userId = userId; S.hooks = hooks || {};
     S.teams = {}; S.order = [];
     for (const t of D.TEAMS) {
-      S.teams[t.id] = { id: t.id, t, purse: PURSE, squad: [], rtm: RTM_CARDS, rtmC: 0, rtmU: 0, user: t.id === userId };
+      const o = opts.teams && opts.teams[t.id];
+      S.teams[t.id] = o
+        ? { id: t.id, t, purse: o.purse, squad: o.squad.slice(), rtm: o.rtm || 0, rtmC: o.rtmC || 0, rtmU: o.rtmU || 0, user: t.id === userId }
+        : { id: t.id, t, purse: PURSE, squad: [], rtm: RTM_CARDS, rtmC: 0, rtmU: 0, user: t.id === userId };
       S.order.push(t.id);
     }
-    S.autopilot = false; S.simAll = false; S.simSet = null; S.skipSet = null; S.skipAll = false; S.lot = null; S.paused = false; S.lots = buildLots(); S.idx = 0; S.unsold = []; S.sales = []; S.record = null; S.done = false; S.phase = 'main';
+    S.kind = opts.kind || 'mega'; S.prev = opts.prev || null; S.ovsFeeCap = opts.ovsFeeCap || null;
+    S.autopilot = false; S.simAll = false; S.simSet = null; S.skipSet = null; S.skipAll = false; S.lot = null; S.paused = false; S.lots = buildLots(opts.pool); S.idx = 0; S.unsold = []; S.sales = []; S.record = null; S.done = false; S.phase = 'main';
   }
 
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function chunk(a, n) { const r = []; for (let i = 0; i < a.length; i += n) r.push(a.slice(i, i + n)); return r; }
 
   // IPL-style: sets in auction order, players drawn at random inside each set
-  function buildLots() {
+  function buildLots(pool = D.PLAYERS) {
     const lots = [];
-    for (const st of D.SETS) shuffle(D.PLAYERS.filter(p => p.set === st.code)).forEach(p => lots.push({ p, set: st.name }));
+    for (const st of D.SETS) shuffle(pool.filter(p => p.set === st.code)).forEach(p => lots.push({ p, set: st.name }));
     return lots;
   }
+  // the team a player played for last season (his RTM team); in the fantasy auction, his 2026 team
+  const prevOf = p => S.prev ? S.prev[p.id] || null : p.prev;
 
   /* ---------------- Team helpers ---------------- */
   const ovsCount = T => T.squad.filter(s => s.p.ovs).length;
@@ -96,19 +107,25 @@ const Auction = (() => {
     return m;
   }
 
+  // how much a franchise's persona likes a player (spin-loving CSK, Moneyball RR's uncapped picks…);
+  // t is the team from data.js. Used by the auction and by trades.
+  function taste(t, p) {
+    const pr = t.persona.pref;
+    let m = 1;
+    if (pr.SPIN && p.spin && (p.role === 'BOWL' || p.role === 'AR')) m *= pr.SPIN;
+    if (pr.PACE && p.cat === 'PACE') m *= pr.PACE;
+    if (pr.AR && p.role === 'AR') m *= pr.AR;
+    if (pr.UNC && p.unc) m *= pr.UNC;
+    if (pr.STAR && p.ovr >= 86) m *= pr.STAR;
+    if (pr.POW && p.pow >= 90) m *= pr.POW;
+    if (pr.IND && !p.ovs) m *= pr.IND;
+    if (pr.OVS && p.ovs) m *= pr.OVS;
+    if (pr.ANC && p.tags.includes('ANC')) m *= pr.ANC;
+    return m;
+  }
   function valuation(T, p) {
     if (!canHold(T, p)) return 0;
-    let v = baseValue(p);
-    const pr = T.t.persona.pref;
-    if (pr.SPIN && p.spin && (p.role === 'BOWL' || p.role === 'AR')) v *= pr.SPIN;
-    if (pr.PACE && p.cat === 'PACE') v *= pr.PACE;
-    if (pr.AR && p.role === 'AR') v *= pr.AR;
-    if (pr.UNC && p.unc) v *= pr.UNC;
-    if (pr.STAR && p.ovr >= 86) v *= pr.STAR;
-    if (pr.POW && p.pow >= 90) v *= pr.POW;
-    if (pr.IND && !p.ovs) v *= pr.IND;
-    if (pr.OVS && p.ovs) v *= pr.OVS;
-    if (pr.ANC && p.tags.includes('ANC')) v *= pr.ANC;
+    let v = baseValue(p) * taste(T.t, p);
     v *= T.t.persona.agg;
     v *= needMult(T, p);
     const size = T.squad.length;
@@ -116,8 +133,11 @@ const Auction = (() => {
     const perSlot = T.purse / Math.max(1, 22 - size);
     // later in the auction the pool is thinner, so a rupee per slot is worth more
     const progress = S.lots.length ? Math.min(1, S.idx / S.lots.length) : 0;
-    const ref = 545 * (1 - 0.55 * progress);
-    v *= Math.max(0.75, Math.min(2.2, Math.pow(perSlot / ref, 0.65)));
+    // a mini-auction has few places and a lot of money for each, so prices run high
+    // (KKR paid ₹25.2 Cr for Cameron Green in the 2026 mini-auction)
+    const mini = S.kind === 'mini';
+    const ref = (mini ? 160 : 545) * (1 - 0.55 * progress);
+    v *= Math.max(0.75, Math.min(mini ? 4 : 2.2, Math.pow(perSlot / ref, 0.65)));
     if (S.phase === 'accel' && size < MIN_SQUAD) v = Math.max(v, p.base * 1.3);
     // keep enough for the rest of the squad: ~₹1 Cr per empty slot below 18 (₹45 L once 15 are in)
     const left = Math.max(0, MIN_SQUAD - size - 1);
@@ -266,7 +286,7 @@ const Auction = (() => {
     if (T.user) return Math.floor(managerValue(T, p) * Math.exp(G() * 0.06));
     let v = valuation(T, p) * Math.exp(G() * 0.2);
     if (p.ovr >= 86 && rand() < 0.18) v *= 1.35; // someone falls in love
-    if (p.prev === T.id) v *= 1.05; // familiarity
+    if (prevOf(p) === T.id) v *= 1.05; // familiarity
     return Math.floor(Math.min(v, softCap(T, p) * 1.15, hardCap(T)));
   }
 
@@ -291,20 +311,25 @@ const Auction = (() => {
   }
   // Look ahead (the auction order is public): for each XI slot, what could we still realistically land later?
   // With nine rivals bidding, assume about the 5th-best remaining option for the first open place, worse for the next ones.
+  // `first` is the rank of the option assumed for the first open place (a team with little money can't
+  // wait for the 5th-best: it'll be priced out). Also returns, per role, a cheap replacement: about the
+  // 10th-best option left, no better than REPL. Late in the auction that drops, so open places get filled.
   let lookCache = null;
-  function lookahead(T) {
-    const key = S.idx + ':' + T.squad.length;
-    if (lookCache && lookCache.key === key) return lookCache.v;
+  function lookahead(T, first = 4) {
+    const key = S.idx + ':' + T.squad.length + ':' + first;
+    if (lookCache && lookCache.key === key) return lookCache;
     const rest = S.lots.slice(S.idx).map(e => e.p).concat(S.unsold).filter(p => canHold(T, p));
     const by = { WK: [], BAT: [], AR: [], PACE: [], SPIN: [] };
     for (const p of rest) for (const [s, v] of slotVals(p)) by[s].push(v);
-    const v = {};
+    const v = {}, repl = {};
     for (const s of Object.keys(by)) {
       const arr = by[s].sort((x, y) => y - x);
-      v[s] = j => Math.max(EMPTY_SLOT, (arr[Math.min(arr.length - 1, 4 + 3 * j)] || EMPTY_SLOT) - 1);
+      v[s] = j => Math.max(EMPTY_SLOT, (arr[Math.min(arr.length - 1, first + 3 * j)] || EMPTY_SLOT) - 1);
+      const r = Math.max(EMPTY_SLOT, Math.min(REPL, arr[Math.min(arr.length - 1, 9)] || EMPTY_SLOT));
+      repl[s] = () => r;
     }
-    lookCache = { key, v };
-    return v;
+    lookCache = { key, v, repl };
+    return lookCache;
   }
   function bestXI(players, fallback) {
     const c = [];
@@ -321,43 +346,49 @@ const Auction = (() => {
     return { score: sum + empty, filled: n, left, used };
   }
   const BENCH = { WK: 2, BAT: 5, AR: 4, PACE: 5, SPIN: 3 }; // sensible cover for injuries
+  // A player is priced by what he adds to the XI over a cheap replacement: at most a ~68-rated
+  // player who can still be had for about ₹60 L later in the auction (see lookahead).
+  const REPL = 68, CHEAP = 60;
   function managerValue(T, p) {
     if (!canHold(T, p)) return 0;
-    const sq = T.squad.map(s => s.p), now = bestXI(sq), withP = bestXI(sq.concat([p]));
-    const gain = withP.score - now.score; // how much better the XI gets (prices the player)
-    const look = lookahead(T);
-    const worthIt = bestXI(sq.concat([p]), look).score - bestXI(sq, look).score; // better than what's still to come?
-    const size = T.squad.length, openXI = 12 - now.filled;
-    const benchToBuy = Math.max(0, MIN_SQUAD - size - openXI); // cheap players still needed to reach 18
-    const xiPurse = T.purse - benchToBuy * 90; // ~₹1 Cr a bench place, so the cover is worth having
+    const sq = T.squad.map(s => s.p), size = sq.length, now = bestXI(sq), withP = bestXI(sq.concat([p]));
+    const openXI = 12 - now.filled, fills = withP.filled > now.filled;
     const progress = S.lots.length ? Math.min(1, S.idx / S.lots.length) : 1;
-    if (worthIt >= 1 && gain >= (openXI > 0 ? 2 : 5) && (openXI > 0 || size < 23)) { // a clear upgrade, and no better option coming
-      // a real upgrade: pay for quality, more if he fills an empty place, more as the pool thins out
-      let quality = p.ovr >= 90 ? 2.1 : p.ovr >= 87 ? 1.7 : p.ovr >= 84 ? 1.35 : p.ovr >= 80 ? 1.1 : 0.9;
-      // two or three marquee-sized buys, then spread the money: a squad needs bowlers as well as stars
-      const big = T.squad.filter(s => s.price >= 1000).length;
-      if (big >= 3) quality = Math.min(quality, 1.0); else if (big >= 2) quality = Math.min(quality, 1.25);
-      const perSlot = xiPurse / Math.max(1, openXI);
-      const late = progress > 0.35 ? 1 + (progress - 0.35) * 1.6 : 1;
-      // pay for the edge over what the rest of the auction will still offer in this role
-      const gm = Math.max(0.7, Math.min(1.35, 0.8 + 0.03 * worthIt));
-      // richer than the rivals per open place? then outbid them - money left at the end is wasted
-      const rivals = S.order.map(id => S.teams[id]).filter(X => !X.user);
-      const rivalPer = rivals.reduce((s, X) => s + X.purse / Math.max(1, 22 - X.squad.length), 0) / Math.max(1, rivals.length);
-      const cash = Math.max(1, Math.min(1.9, Math.pow(perSlot / Math.max(50, rivalPer), 0.6)));
-      let v = baseValue(p) * gm * 1.15 * late * cash;
-      v = openXI > 0 ? Math.min(v, perSlot * quality) : Math.min(v * 0.8, xiPurse * 0.45); // upgrades over a full XI cost less
-      return Math.max(0, Math.min(v, hardCap(T), xiPurse));
+    // Money: every open XI place and every bench place up to 18 can still be filled cheaply, and is
+    // kept for. The rest is free to buy quality.
+    const benchToBuy = Math.max(0, MIN_SQUAD - size - openXI);
+    const free = T.purse - openXI * CHEAP - benchToBuy * 30;
+    const perOpen = free / Math.max(1, openXI);
+    const look = lookahead(T, perOpen >= 800 ? 4 : perOpen >= 400 ? 7 : 10);
+    // what he adds over filling that place cheaply (an upgrade in a covered role adds only his edge)
+    const surplus = bestXI(sq.concat([p]), look.repl).score - bestXI(sq, look.repl).score;
+    // better than what the rest of the auction is likely to offer (that we could afford)? or wait
+    const worthIt = bestXI(sq.concat([p]), look.v).score - bestXI(sq, look.v).score;
+    // So many lakh per XI point: the free money spread over the improvement still realistically on
+    // offer, i.e. for each open place, the option we could expect to land over a cheap replacement
+    // (plus a little for upgrades). A thin pool or a big purse means more per point.
+    let onOffer = 8;
+    for (const s of Object.keys(now.left)) for (let j = 0; j < now.left[s]; j++) onOffer += Math.max(3, look.v[s](j) - look.repl[s]());
+    const perPoint = Math.max(15, Math.min(200, free / onOffer));
+    // money left at the end is wasted, so later on more per point
+    const late = progress > 0.4 ? 1 + (progress - 0.4) * 2 : 1;
+    if (surplus >= 1 && worthIt >= 1 && (openXI > 0 || size < 23)) {
+      let v = surplus * perPoint * late;
+      // the free money can all go on one player who fills a hole (the other places are filled
+      // cheaply): that's how one good player beats three small ones. An upgrade only gets its share.
+      v = Math.min(v, fills ? free + CHEAP : free * 0.5);
+      return Math.max(0, Math.min(v, hardCap(T)));
     }
-    // not an XI player: cover for thin roles only, up to a sensible squad size
+    // not an XI player: cheap cover for thin roles, and only as big a squad as the purse allows
     const same = sq.filter(x => x.cat === p.cat).length;
     const mustFill = size < MIN_SQUAD && progress > 0.85; // late on, reach 18 with real buys rather than top-ups
-    if (size >= 22 || same >= BENCH[p.cat]) return mustFill ? p.base : 0;
-    if (openXI > 0 && (progress < 0.7 || size + openXI >= MIN_SQUAD + 1)) return 0; // the XI comes first
-    const spare = T.purse - openXI * 300; // never eat into the XI money
-    const perBench = spare / Math.max(1, 21 - size - openXI); // spread what's left over a ~21-man squad
-    const useful = p.ovr >= 72 ? Math.min(baseValue(p) * 1.25, perBench * 2.2) : p.base * 1.2;
-    return Math.max(0, Math.min(hardCap(T), spare, Math.max(p.base, useful)));
+    const target = Math.min(22, MIN_SQUAD + Math.floor(Math.max(0, free) / 250)); // a bench place per ₹2.5 Cr to spare
+    const ovsBench = p.ovs && sq.filter(x => x.ovs).length >= 5; // a 6th overseas player would hardly ever play
+    if (size >= target || same >= BENCH[p.cat] || ovsBench) return mustFill && !ovsBench ? p.base : 0;
+    if (openXI > 0 && (progress < 0.7 || size + openXI >= MIN_SQUAD)) return 0; // the XI comes first
+    const perBench = Math.max(0, free) / Math.max(1, target - size);
+    const useful = p.ovr >= 72 ? Math.min(baseValue(p) * 1.1, perBench) : p.base;
+    return Math.max(0, Math.min(hardCap(T), Math.max(0, free), Math.max(p.base, useful)));
   }
   // a sim started in the middle of a lot: the user's AI manager gets a say on this player too
   function joinUser() {
@@ -437,7 +468,7 @@ const Auction = (() => {
     }
     let winner = S.teams[lot.bidder], price = lot.bid, viaRTM = false;
     // ---------- RTM phase ----------
-    const H = p.prev && S.teams[p.prev];
+    const H = prevOf(p) && S.teams[prevOf(p)];
     if (H && H.id !== winner.id && canRTM(H, p) && canHold(H, p) && price <= hardCap(H)) {
       let use;
       const hUser = H.user && !auto(), wUser = winner.user && !auto();
@@ -491,17 +522,21 @@ const Auction = (() => {
     await wait(Math.max(1700 / S.speed, lot.passed ? 800 : 1500), true, true, 'result');
   }
 
+  // In a mini-auction an overseas player earns at most ovsFeeCap; the club still pays the full bid
+  // from its purse and the excess goes to the BCCI (2025–27 cycle rule). His salary is the capped fee.
   function finalize(T, p, price, how, set) {
     T.purse -= price;
-    T.squad.push({ p, price, how });
-    S.sales.push({ p, team: T.id, price, how, set });
+    const salary = S.ovsFeeCap && p.ovs && price > S.ovsFeeCap ? S.ovsFeeCap : price;
+    T.squad.push({ p, price: salary, how, ...(salary < price ? { paid: price } : {}) });
+    S.sales.push({ p, team: T.id, price, how, set, ...(salary < price ? { salary } : {}) });
   }
 
   /* ---------------- Main loop ---------------- */
   async function run() {
     S.started = true;
     let curSet = null;
-    while (S.idx < S.lots.length) {
+    // a restored auction may already be in the accelerated round (see restore)
+    while (S.phase === 'main' && S.idx < S.lots.length) {
       const e = S.lots[S.idx];
       if (e.set !== curSet) {
         curSet = e.set;
@@ -516,13 +551,15 @@ const Auction = (() => {
       if (isInstant()) await new Promise(r => setTimeout(r, S.skipAll ? 0 : S.simDelay || 0));
     }
     // Accelerated round for unsold
-    if (S.unsold.length) {
+    if (S.phase === 'main' && S.unsold.length) {
       S.phase = 'accel';
       const again = S.unsold.splice(0).sort((a, b) => b.ovr - a.ovr);
-      const needAny = () => S.order.some(id => S.teams[id].squad.length < MAX_SQUAD);
+      S.lots.push(...again.map(p => ({ p, set: 'Accelerated Round' }))); // queued before the pause, so a save made during it keeps them
       emit('onSet', 'Accelerated Round', again.length);
       if (!S.simAll) await wait(1500);
-      S.lots.push(...again.map(p => ({ p, set: 'Accelerated Round' })));
+    } else if (S.phase === 'accel') emit('onSet', 'Accelerated Round', S.lots.length - S.idx);
+    if (S.phase === 'accel') {
+      const needAny = () => S.order.some(id => S.teams[id].squad.length < MAX_SQUAD);
       while (S.idx < S.lots.length && needAny()) {
         const e = S.lots[S.idx++];
         await runLot(e);
@@ -614,9 +651,25 @@ const Auction = (() => {
   }
   function stopSim() { if (S.skipAll) return; S.simSet = null; S.skipSet = null; S.simAll = false; S.autopilot = false; }
 
+  /* ---------------- Save / restore ---------------- */
+  // Teams only change when a lot ends, so a lot still under the hammer is saved as
+  // not yet started and is auctioned again from its base price after a restore.
+  function snapshot() {
+    const s = { ...S, hooks: null, tm: null, lot: null };
+    if (S.lot && !S.lot.done) s.idx = S.idx - 1;
+    return s;
+  }
+  // Puts a saved auction back. An unfinished one comes back paused with every
+  // sim mode off, and continues when run() is called.
+  function restore(saved, hooks) {
+    Object.assign(S, saved, { hooks: hooks || {}, tm: null, lot: null, paused: !saved.done,
+      autopilot: false, simAll: false, simSet: null, skipSet: null, skipAll: false });
+    wakeFn = null; resumeFn = null; lookCache = null;
+  }
+
   return {
-    S, init, run, userBid, userBidTo, userCanBid, passLot, simLot, simSetNow, simAllNow, skipSetNow, finishNow, stopSim, setPaused,
-    fmt, inc, ladder, ladderDown, hardCap, canRTM, ovsCount, valuation, canHold, wake, baseValue, bestXI, slotVals,
+    S, init, run, snapshot, restore, prevOf, buildLots, userBid, userBidTo, userCanBid, passLot, simLot, simSetNow, simAllNow, skipSetNow, finishNow, stopSim, setPaused,
+    fmt, inc, ladder, ladderDown, hardCap, canRTM, ovsCount, valuation, canHold, wake, baseValue, taste, bestXI, slotVals,
     setSimDelay: v => { S.simDelay = v; },
     setSpeed: v => { S.speed = v; }, setHammer: v => { S.hammer = v; }, timeLeft, consts: { PURSE, MAX_SQUAD, MIN_SQUAD, MAX_OVS, RTM_CARDS },
   };

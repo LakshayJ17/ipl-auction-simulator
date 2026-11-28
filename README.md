@@ -1,13 +1,23 @@
-# IPL 2027 Mega Auction 🏏
+# IPL 2027 Auction 🏏
 
-Run an IPL franchise from the auction table to the trophy. Bid against nine AI franchises in a full mega auction, pick your XI and Impact Player, then play the season ball by ball. When it's over, trade in the off-season and carry your squad into the next year.
+Run an IPL franchise from the auction table to the trophy. Bid against nine AI franchises, pick your XI and Impact Player, then play the season ball by ball. When it's over, trade in the off-season and carry your squad into the next year.
 
-**[Play it live](https://auction-ochre-xi.vercel.app)**, or download the repo and open `index.html`. No install, no server, and it works offline.
+Two ways to play:
+- **Real IPL:** start from every club's actual 2027 retentions and purse, bid in the 2027 mini-auction, then follow the IPL calendar: a mega auction with retentions in 2028, mini-auctions in 2029 and 2030, and so on.
+- **Fantasy mega auction:** no retentions. All 262 players go into one auction with ₹120 Cr each.
+
+**[Play it live](https://auction-ochre-xi.vercel.app)**. After your first visit it works offline, your progress is saved as you play, and you can install it on your phone or computer like an app. Or download the repo and open `index.html`: no server needed.
 
 ## Features
 
+**Real IPL mode**
+- Every club's real IPL 2027 squad, salaries and purse, from the retentions announced in November 2026, with the trades of the 2026–27 window (Pant to DC, Hardik to PBKS and more)
+- The 2027 mini-auction pool is the players clubs actually released. There's no RTM, and an overseas player's fee is capped at ₹18 Cr: the club pays the full bid and the rest goes to the BCCI.
+- In 2028 every club retains up to 6 players at the fixed prices (₹18, 14, 11, 18, 14 Cr; ₹4 Cr uncapped), and RTM cards return for the mega auction. In mini-auction years clubs release players, and the purse is the cap minus the salaries they keep.
+- You choose your own retentions and releases. The AI clubs decide theirs by the same rules.
+
 **Mega auction**
-- 259 real players in the official set order (marquee, then capped and uncapped batters, all-rounders, keepers, pacers and spinners), with base prices from ₹2 Cr down to ₹30 L
+- 262 real players in the official set order (marquee, then capped and uncapped batters, all-rounders, keepers, pacers and spinners), with base prices from ₹2 Cr down to ₹30 L
 - ₹120 Cr purse, squads of 18–25 with at most 8 overseas, and 6 Right to Match cards under the 2025 rule, including the final raise
 - Nine AI franchises, each with its own bidding style, squad needs and purse strategy: stars spark bidding wars, squad fillers can go unsold
 - Accelerated round, a live hammer countdown, custom bids, and the option to sim a set or the whole auction with an AI manager bidding for you
@@ -24,24 +34,37 @@ Run an IPL franchise from the auction table to the trophy. Bid against nine AI f
 - A mid-season loan window that follows the IPL's playing conditions
 
 **Beyond one season**
-- Off-season trade window with player swaps, all-cash deals, offers from AI teams and AI-to-AI trades
+- Off-season trade window with player swaps and all-cash deals. AI clubs judge deals on their XI, squad depth and their own taste in players, explain a refusal ("they'd want a keeper back") and make counter-offers.
+- Ask any club what they'd want for a player, or what they'd give for one of yours. AI clubs bring you offers that improve your XI, and trade among themselves.
+- Your scout searches every club for deals that would make your XI better without overpaying, then does the deal or loads it for you to tweak. It works in both modes.
 - Carry your squad into IPL 2028, 2029 and beyond
 
-Works on desktop and phones.
+Works on desktop and phones, online or offline. Your game saves itself as you play: close the tab or the app, and next time choose **Continue** or start a new game.
+
+## Install and play offline
+Open the live site once while online and the game is saved on your device. After that it opens without internet.
+
+To add it to your home screen or desktop:
+- **Android, or Chrome and Edge on a computer:** choose **Install app** in the browser menu, or click the install icon in the address bar.
+- **iPhone and iPad:** in Safari, tap **Share**, then **Add to Home Screen**.
+
+When a new version is released, it downloads in the background and loads the next time you open the game.
 
 ## How to play
-1. Pick a franchise.
-2. Browse the player pool and shortlist your targets.
+1. Choose **Real IPL** or **Fantasy mega auction**, and pick a franchise.
+2. Check your squad and purse going in, browse the player pool and shortlist your targets.
 3. Bid with the buttons or the keyboard (`Space` bid, `S` pass, `J` +₹1 Cr, `P` pause). If you run out of money, skip straight to the matches.
 4. Pick your XI and Impact Player, check the forecast, and start the season.
 5. Watch or sim your matches, borrow a player in the loan window, and chase the title.
-6. After the Final, open the trade window and build for next year.
+6. After the Final, open the trade window (ask your scout for deals) and build for next year. In Real IPL mode, you then make your retentions or releases before the next auction. As in the real IPL, there's no trade window before a mega auction, so after IPL 2027 you go straight to your 2028 retentions.
 
 ## Under the hood
 - Plain HTML, CSS and JavaScript: no framework, no dependencies, no build step.
-- AI bidders value each player against their purse, squad needs and overseas slots, with distinct personas and some randomness, so no two auctions play out the same.
+- AI bidders value each player against their purse, squad needs and overseas slots, with distinct personas and some randomness, so no two auctions play out the same. Mini-auctions run hotter, because clubs have more money for each open place.
 - A ball-by-ball match engine that models the powerplay, middle and death overs, pitch conditions and dew, calibrated against IPL 2024–25 scoring.
 - Monte-Carlo season simulations power the forecast.
+- An installable web app: a service worker keeps a full copy of the game for offline play and swaps in updates as one complete set, so the files never mix versions.
+- Progress is saved in the browser's local storage. The save keeps shared objects shared, so a restored game plays out exactly like one that was never interrupted, and a full season fits in under 1 MB.
 - Hosted as a static site on Vercel with a strict Content Security Policy.
 
 ## Project structure
@@ -49,16 +72,26 @@ Works on desktop and phones.
 | --- | --- |
 | `index.html` | Page shell |
 | `css/style.css` | Styles, including the phone layout |
-| `js/data.js` | Players, teams and auction sets |
+| `js/data.js` | Players, teams and auction sets, plus the real salaries and 2027 retentions |
 | `js/auction.js` | Auction flow, AI bidding and Right to Match |
 | `js/engine.js` | Match engine, XI selection, Impact Player, batting order and bowling plans |
 | `js/season.js` | Fixtures, points table, playoffs, stats, loans and the forecast |
 | `js/trade.js` | Trade window and AI deal-making |
+| `js/real.js` | Real IPL mode: the 2027 starting point, the auction calendar, retentions and releases |
+| `js/save.js` | Saving and loading your game |
 | `js/app.js` | User interface |
+| `sw.js` | Service worker for offline play and updates |
+| `manifest.webmanifest` | App name, colours and icons for installing |
+| `icons/` | App icons, from the `icon.svg` source |
 | `vercel.json` | Security headers for the hosted site |
 
 ## Customising
 Player ratings live in `js/data.js`. Edit a player's `bat`, `pow`, `bowl`, `eco` or tags to change how he plays.
+
+## Where the real data comes from
+- **2027 squads, retained and released players, and purses:** the official retention lists published on iplt20.com in November 2026, cross-checked against news reports. In every club's figures, the purse plus the salaries plus any retention-slab charge comes to the ₹130 Cr cap.
+- **Salaries:** each player's 2026 contract (ESPNcricinfo, checked against Wikipedia), with the fees changed in the 2026–27 trades.
+- **Rules from 2028 onwards** hadn't been announced in November 2026. The game assumes the 2025–27 cycle's rules carry on, with a ₹130 Cr purse.
 
 ## Disclaimer
 Unofficial fan project, not affiliated with the IPL or BCCI. Player ratings are the game's own estimates.

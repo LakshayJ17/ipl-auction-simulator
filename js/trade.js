@@ -30,14 +30,28 @@ const Trade = (() => {
     for (const c of ['WK', 'BAT', 'AR', 'PACE', 'SPIN']) depth += Math.max(0, (best[c] || 0) - 60);
     return { score: x.score + 0.15 * depth, used: x.used };
   }
-  // a team's view of a deal: what happens to its XI, its squad value and its purse
-  function utility(team, give, get) {
+  // Weights of a deal's parts (see utility), in lakh-like points: each point of best-XI score is worth 40,
+  // a player's market value counts a quarter (60% of that for a bench player). Salary moving between
+  // purses counts little, because a purse has few uses once the mega auction is over: weighted
+  // heavily it made every extra player in an offer look like a cost (offering more got a worse answer)
+  // and made dumping a star's salary look like a good deal for the user.
+  const W = { xi: 40, asset: 0.25, bench: 0.6, surplus: 0.25, cash: 0.2, userCash: 0.05 };
+  // squad depth a club wants in each role (as in the auction); bench players beyond it are surplus
+  const DEPTH = { WK: 2, BAT: 6, AR: 5, PACE: 7, SPIN: 4 };
+  const ROLE = { WK: 'wicketkeeper', BAT: 'batter', AR: 'all-rounder', PACE: 'fast bowler', SPIN: 'spinner' };
+  const benchW = (squad, p) => squad.filter(x => x.cat === p.cat).length > DEPTH[p.cat] ? W.surplus : W.bench;
+  // a team's view of a deal: it gives `give`, gets `get` from team `from`. What happens to its XI,
+  // its squad value and its purse. AI clubs also weigh players by their persona's taste (spin-loving
+  // CSK, Moneyball RR…), as in the auction; the user's side is judged on plain value.
+  function utility(team, give, get, from, ai) {
     const before = team.squad, after = before.filter(p => !give.includes(p)).concat(get);
     const sb = strength(before), sa = strength(after);
-    const w = (p, s) => mv(p) * (s.used.has(p.id) ? 1 : 0.4);
-    const asset = get.reduce((t, p) => t + w(p, sa), 0) - give.reduce((t, p) => t + w(p, sb), 0);
-    const cash = give.reduce((t, p) => t + salary(team, p), 0) - get.reduce((t, p) => t + p._sal, 0);
-    return { u: 40 * (sa.score - sb.score) + 0.25 * asset + 0.35 * cash, dxi: sa.score - sb.score, cash };
+    const t = ai && TINFO[team.id];
+    // a starter counts in full; a bench player less, and less still in a role the club is already stacked in
+    const w = (p, s, sq) => mv(p) * (t ? Au.taste(t, p) : 1) * (s.used.has(p.id) ? 1 : benchW(sq, p));
+    const asset = get.reduce((v, p) => v + w(p, sa, after), 0) - give.reduce((v, p) => v + w(p, sb, before), 0);
+    const cash = give.reduce((v, p) => v + salary(team, p), 0) - get.reduce((v, p) => v + salary(from, p), 0);
+    return { u: W.xi * (sa.score - sb.score) + W.asset * asset + (ai ? W.cash : W.userCash) * cash, dxi: sa.score - sb.score, cash };
   }
   // what a franchise needs to gain before it says yes; stars and loyal clubs are harder to prise loose
   function threshold(team, give) {
@@ -49,7 +63,7 @@ const Trade = (() => {
 
   /* ---------------- the window ---------------- */
   function open(teams, userId, year) {
-    const win = { year, userId, teams, byId: Object.fromEntries(teams.map(t => [t.id, t])), moved: new Set(), log: [], news: [], offers: [] };
+    const win = { year, userId, teams, byId: Object.fromEntries(teams.map(t => [t.id, t])), moved: new Set(), log: [], news: [], offers: [], declined: new Set() };
     aiTrades(win, 2 + Math.floor(rand() * 3));
     win.offers = aiOffers(win, 3);
     return win;
@@ -80,19 +94,26 @@ const Trade = (() => {
   // AI side of a deal where `aId` gives `give` and gets `get` from AI team `bId`
   function judge(win, aId, bId, give, get) {
     const A = win.byId[aId], B = win.byId[bId];
-    give.forEach(p => { p._sal = salary(A, p); });
-    const v = utility(B, get, give), need = threshold(B, get);
-    give.forEach(p => { delete p._sal; });
+    const v = utility(B, get, give, A, true), need = threshold(B, get);
     return { u: v.u, need, ok: v.u >= need, dxi: v.dxi };
   }
+  // the user's side of the same deal (the user gives `give` and gets `get` from team bId)
+  const forUser = (win, bId, give, get) => utility(win.byId[win.userId], give, get, win.byId[bId], false);
   function propose(win, aId, bId, give, get) {
     const why = check(win, aId, bId, give, get);
     if (why) return { legal: false, accepted: false, why };
     const B = win.byId[bId], j = judge(win, aId, bId, give, get);
     const top = B.squad.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 3);
+    const after = B.squad.filter(p => !get.includes(p)).concat(give), xiAfter = Au.bestXI(after).used, xiNow = Au.bestXI(B.squad).used;
+    // a starter they lose with nobody of his kind, close to his level, left behind him
+    const hole = get.find(p => xiNow.has(p.id) && !after.some(x => x.cat === p.cat && x.ovr >= p.ovr - 6));
+    // a player you add who wouldn't play for them, in a role they already have plenty of
+    const spare = give.find(p => !xiAfter.has(p.id) && after.filter(x => x.cat === p.cat).length > DEPTH[p.cat]);
     let why2;
     if (j.ok) why2 = `${B.short} accept!`;
     else if (get.some(p => top.includes(p)) && j.u < j.need * 0.6) why2 = `${get.find(p => top.includes(p)).name} is a core player for ${B.short}. They'd need a lot more.`;
+    else if (hole && j.dxi < -2) why2 = `${B.short} have no one to replace ${hole.name} (${ROLE[hole.cat]}). They'd want a ${ROLE[hole.cat]} back.`;
+    else if (spare && j.u < j.need) why2 = `${B.short} already have plenty of ${ROLE[spare.cat]}s, so ${spare.name} adds little for them.`;
     else if (j.dxi < -2) why2 = `${B.short} say it weakens their XI too much.`;
     else if (j.u > j.need * 0.6) why2 = `Close. ${B.short} want a little more.`;
     else why2 = `${B.short} aren't interested at that price.`;
@@ -111,7 +132,7 @@ const Trade = (() => {
     for (const T of [A, B]) fixSel(T, T.id !== win.userId);
     const entry = { a: aId, b: bId, give: give.slice(), get: get.slice(), cash: get.reduce((s, p) => s + salary(A, p), 0) - give.reduce((s, p) => s + salary(B, p), 0) };
     win.log.push(entry);
-    if (!quiet) win.offers = win.offers.filter(o => o.give.concat(o.get).every(p => !win.moved.has(p.id)));
+    if (!quiet) win.offers = aiOffers(win, 3, win.offers); // clubs react to the new squads
     return entry;
   }
   // keep a selection valid after players leave (AI teams simply re-pick)
@@ -146,58 +167,120 @@ const Trade = (() => {
 
   /* ---------------- deal finding ---------------- */
   const free = (win, T) => T.squad.filter(p => !win.moved.has(p.id));
-  // the user wants `want` from team bId: what would they take for it?
-  function suggest(win, bId, want) {
-    const U = win.byId[win.userId], B = win.byId[bId];
-    const tries = [[]];
-    const mine = free(win, U).filter(p => !want.includes(p));
-    mine.forEach(p => tries.push([p]));
-    // pairs from the 14 players they'd most like
-    const liked = mine.map(p => ({ p, v: judge(win, win.userId, bId, [p], []).u })).sort((a, b) => b.v - a.v).slice(0, 14).map(x => x.p);
-    for (let i = 0; i < liked.length; i++) for (let j = i + 1; j < liked.length; j++) tries.push([liked[i], liked[j]]);
+  const pairs = a => { const r = []; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) r.push([a[i], a[j]]); return r; };
+  const ids = ps => ps.map(p => p.id).sort((a, b) => a - b).join(',');
+  const offerKey = (from, give, get) => `${from}|${ids(give)}|${ids(get)}`;
+  // the user's players a club likes most (what it would pay for each on its own)
+  const likedBy = (win, bId, ps) => ps.map(p => ({ p, v: judge(win, win.userId, bId, [p], []).u })).sort((a, b) => b.v - a.v).map(x => x.p);
+  const xiScore = squad => Au.bestXI(squad).score;
+  const value = ps => ps.reduce((v, p) => v + mv(p), 0);
+  // Of the deals the club would accept, the best one for the user. A deal where the user hands over
+  // far more than they get (a 90 for a 70) is never suggested, even when it's the only one the club
+  // would take: the refusal message explains what they need instead.
+  function bestFor(win, bId, gives, gets) {
     let best = null;
-    for (const give of tries) {
-      if (check(win, win.userId, bId, give, want)) continue;
-      if (!judge(win, win.userId, bId, give, want).ok) continue;
-      want.forEach(p => { p._sal = salary(B, p); });
-      const v = utility(U, give, want).u;
-      want.forEach(p => { delete p._sal; });
-      if (!best || v > best.v) best = { give, get: want, v };
+    for (const give of gives) for (const get of gets) {
+      if ((!give.length && !get.length) || (get.length && value(give) > 2.5 * value(get) + 100)) continue;
+      if (check(win, win.userId, bId, give, get) || !judge(win, win.userId, bId, give, get).ok) continue;
+      const v = forUser(win, bId, give, get).u;
+      if (!best || v > best.v) best = { give, get, v };
     }
     return best;
   }
-  // offers the AI teams bring to the user: swaps that help them and look fair to you, or cash bids for your spare players
-  function aiOffers(win, n) {
-    const U = win.byId[win.userId], out = [];
-    const teams = shuffle(win.teams.filter(t => t.id !== win.userId));
-    for (const T of teams) {
+  // The user wants `want` from team bId: what would the club take for it? Nothing (cash), one or two
+  // of the user's players, or, after a refusal, what the user offered (`seed`) plus one more player.
+  function suggest(win, bId, want, seed = []) {
+    const mine = free(win, win.byId[win.userId]).filter(p => !want.includes(p));
+    const gives = [[], ...mine.map(p => [p]), ...pairs(likedBy(win, bId, mine).slice(0, 14))];
+    if (seed.length) gives.push(seed, ...mine.filter(p => !seed.includes(p)).map(p => seed.concat([p])));
+    return bestFor(win, bId, gives, [want]);
+  }
+  // The user offers `give` to team bId: the best the club would hand back (cash, one or two players).
+  function bestReturn(win, bId, give) {
+    const theirs = free(win, win.byId[bId]).filter(p => !give.includes(p));
+    const helpful = theirs.map(p => ({ p, v: forUser(win, bId, give, [p]).u })).sort((a, b) => b.v - a.v).slice(0, 10).map(x => x.p);
+    return bestFor(win, bId, [give], [[], ...theirs.map(p => [p]), ...pairs(helpful)]);
+  }
+  // Offers the AI clubs bring to the user, topping `have` up to n. Each must help the club and must
+  // make the user's XI better (an offer that only adds bench depth isn't worth reading): a straight
+  // swap, two of yours for one better player of theirs, or a cash bid for a player outside your XI.
+  // One offer per club, each of your players in at most one offer, and never one you've declined.
+  function aiOffers(win, n, have = []) {
+    const U = win.byId[win.userId];
+    win.declined = win.declined || new Set();
+    const mine = free(win, U), myXI = xiScore(U.squad);
+    const gain = (give, get) => xiScore(U.squad.filter(p => !give.includes(p)).concat(get)) - myXI;
+    // earlier offers stay only if they're still legal, still wanted by the club, and still help the
+    // user's XI as it is now (a deal the user made since may have filled that hole)
+    const out = have.filter(o => o.give.concat(o.get).every(p => !win.moved.has(p.id))
+      && !check(win, win.userId, o.from, o.give, o.get) && judge(win, win.userId, o.from, o.give, o.get).ok
+      && (o.get.length ? gain(o.give, o.get) >= 1 : gain(o.give, o.get) >= 0));
+    const taken = new Set(out.flatMap(o => o.give.map(p => p.id))), busy = new Set(out.map(o => o.from));
+    for (const T of shuffle(win.teams.filter(t => t.id !== win.userId && !busy.has(t.id)))) {
       if (out.length >= n) break;
       let best = null;
-      const theirs = free(win, T), mine = free(win, U);
-      for (const tp of theirs) for (const up of mine) {
-        if (check(win, win.userId, T.id, [up], [tp])) continue;
-        const j = judge(win, win.userId, T.id, [up], [tp]);
-        if (!j.ok) continue;
-        tp._sal = salary(T, tp); const me = utility(U, [up], [tp]); delete tp._sal;
-        if (me.dxi < 0.3 || me.u < 5) continue; // it has to look tempting to you too
-        const sc = Math.min(j.u - j.need, me.u) + rand() * 10;
-        if (!best || sc > best.sc) best = { sc, give: [up], get: [tp] };
+      const consider = (give, get) => {
+        if (give.some(p => taken.has(p.id)) || win.declined.has(offerKey(T.id, give, get))) return;
+        const g = gain(give, get);
+        if (get.length ? g < 1 : g < 0) return;
+        if (check(win, win.userId, T.id, give, get)) return;
+        const j = judge(win, win.userId, T.id, give, get); if (!j.ok) return;
+        const me = forUser(win, T.id, give, get); if (me.u < 0) return;
+        const sc = Math.min(j.u - j.need, me.u) + 6 * g + rand() * 10;
+        if (!best || sc > best.sc) best = { sc, give, get };
+      };
+      // their players who would get into your XI, and the players of yours they like most
+      const theirs = free(win, T).map(p => ({ p, g: gain([], [p]) })).filter(x => x.g >= 1).sort((a, b) => b.g - a.g).slice(0, 6).map(x => x.p);
+      const liked = theirs.length ? pairs(likedBy(win, T.id, mine).slice(0, 8)) : [];
+      for (const tp of theirs) {
+        for (const up of mine) consider([up], [tp]);
+        for (const two of liked) consider(two, [tp]);
       }
-      // or a cash bid for one of your bench players
-      if (!best && T.purse > 100) for (const up of mine) {
-        if (check(win, win.userId, T.id, [up], [])) continue;
-        const j = judge(win, win.userId, T.id, [up], []);
-        if (!j.ok) continue;
-        const me = utility(U, [up], []);
-        if (me.dxi < -0.5 || me.u < 0) continue;
-        const sc = j.u - j.need + rand() * 10;
-        if (!best || sc > best.sc) best = { sc, give: [up], get: [] };
-      }
-      if (best) out.push({ from: T.id, give: best.give, get: best.get });
+      if (!best && T.purse > 100) for (const up of mine) consider([up], []);
+      if (best) { out.push({ from: T.id, give: best.give, get: best.get }); best.give.forEach(p => taken.add(p.id)); }
     }
     return out;
   }
-  // trades between the AI franchises, for the news ticker
+  // The user's scout: across every club, deals they would accept that make the user's XI better
+  // without overpaying. It looks both ways:
+  //  - buying: each of a club's players who'd get into the user's XI, for the cheapest package the
+  //    club would take (cash, or one or two of the user's players: see suggest);
+  //  - selling: each of the user's spare players (outside the XI), for the best the club would give back.
+  // A deal must lift the XI and mustn't hand over far more market value than it brings in (no 83 for
+  // a 73). Ranked by overall value to the user (XI, players' worth and money together); one deal per
+  // club player, and none of the user's players in two deals.
+  function scout(win, n = 6) {
+    const U = win.byId[win.userId], myXI = xiScore(U.squad), inXI = Au.bestXI(U.squad).used, found = [];
+    const add = (from, d) => {
+      if (!d || !d.get.length) return;
+      const gain = xiScore(U.squad.filter(x => !d.give.includes(x)).concat(d.get)) - myXI;
+      if (gain < 1 || value(d.give) > 1.5 * value(d.get) + 100) return;
+      found.push({ from, give: d.give, get: d.get, gain, v: d.v });
+    };
+    const spare = free(win, U).filter(p => !inXI.has(p.id));
+    for (const T of win.teams) {
+      if (T.id === win.userId) continue;
+      const targets = free(win, T).map(p => ({ p, g: xiScore(U.squad.concat([p])) - myXI }))
+        .filter(x => x.g >= 1).sort((a, b) => b.g - a.g).slice(0, 8);
+      for (const { p } of targets) add(T.id, suggest(win, T.id, [p]));
+      for (const x of spare) add(T.id, bestReturn(win, T.id, [x]));
+    }
+    found.sort((a, b) => b.v - a.v);
+    const usedMine = new Set(), usedTheirs = new Set(), out = [];
+    for (const d of found) {
+      if (out.length >= n) break;
+      if (d.give.some(p => usedMine.has(p.id)) || d.get.some(p => usedTheirs.has(p.id))) continue;
+      out.push(d); d.give.forEach(p => usedMine.add(p.id)); d.get.forEach(p => usedTheirs.add(p.id));
+    }
+    return out;
+  }
+  // the user turns an offer down: it goes, and that club won't make the same offer again this window
+  function decline(win, k) {
+    const o = win.offers[k]; if (!o) return;
+    (win.declined = win.declined || new Set()).add(offerKey(o.from, o.give, o.get));
+    win.offers.splice(k, 1);
+  }
+  // trades between the AI franchises, for the news ticker: like-for-like swaps that leave both XIs at least as good
   function aiTrades(win, n) {
     const ai = win.teams.filter(t => t.id !== win.userId);
     for (let k = 0; k < 14 && win.log.length < n; k++) {
@@ -205,8 +288,8 @@ const Trade = (() => {
       let best = null;
       for (const ap of shuffle(free(win, A)).slice(0, 14)) for (const bp of shuffle(free(win, B)).slice(0, 14)) {
         if (Math.abs(ap.ovr - bp.ovr) > 5 || Math.min(ap.ovr, bp.ovr) < 68 || check(win, A.id, B.id, [ap], [bp])) continue;
-        const jb = judge(win, A.id, B.id, [ap], [bp]); if (!jb.ok) continue;
-        const ja = judge(win, B.id, A.id, [bp], [ap]); if (!ja.ok) continue;
+        const jb = judge(win, A.id, B.id, [ap], [bp]); if (!jb.ok || jb.dxi < 0) continue;
+        const ja = judge(win, B.id, A.id, [bp], [ap]); if (!ja.ok || ja.dxi < 0) continue;
         const sc = Math.min(ja.u - ja.need, jb.u - jb.need) + (ap.ovr + bp.ovr) * 0.5;
         if (!best || sc > best.sc) best = { sc, ap, bp };
       }
@@ -218,7 +301,7 @@ const Trade = (() => {
   }
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-  return { open, check, propose, execute, suggest, aiOffers, lendJudge, salary, strength, mv, fixSel, consts: { MAX_SQUAD, MIN_SQUAD, MAX_OVS } };
+  return { open, check, propose, execute, suggest, bestReturn, scout, aiOffers, decline, lendJudge, salary, strength, mv, fixSel, W, judge, consts: { MAX_SQUAD, MIN_SQUAD, MAX_OVS } };
 })();
 
 if (typeof module !== 'undefined' && typeof window === 'undefined') module.exports = Trade;

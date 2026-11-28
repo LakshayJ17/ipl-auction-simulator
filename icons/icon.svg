@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2436"/>
+      <stop offset="1" stop-color="#0b0d12"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="0.36" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#f05252"/>
+      <stop offset="0.55" stop-color="#c81e1e"/>
+      <stop offset="1" stop-color="#7a1010"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fde68a"/>
+      <stop offset="0.5" stop-color="#fbbf24"/>
+      <stop offset="1" stop-color="#b45309"/>
+    </linearGradient>
+    <clipPath id="clip"><circle cx="200" cy="316" r="134"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g id="art">
+    <circle cx="200" cy="316" r="134" fill="url(#ball)"/>
+    <g clip-path="url(#clip)" fill="none" stroke="#fff5f5">
+      <path d="M84 210 C160 248 238 330 272 456" stroke-width="24" stroke-dasharray="4 13" opacity=".9"/>
+      <path d="M84 210 C160 248 238 330 272 456" stroke-width="4"/>
+    </g>
+    <g transform="translate(364 150) rotate(-45)">
+      <rect x="-11" y="28" width="22" height="122" rx="11" fill="url(#gold)"/>
+      <rect x="-64" y="-34" width="128" height="68" rx="16" fill="url(#gold)"/>
+      <rect x="-76" y="-42" width="24" height="84" rx="9" fill="#d97706"/>
+      <rect x="52" y="-42" width="24" height="84" rx="9" fill="#d97706"/>
+    </g>
+    <g stroke="#fbbf24" stroke-width="10" stroke-linecap="round" opacity=".85">
+      <path d="M292 214 L306 200"/><path d="M262 196 L268 176"/><path d="M310 244 L330 238"/>
+    </g>
+  </g>
+</svg>
