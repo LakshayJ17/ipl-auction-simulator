@@ -769,6 +769,7 @@ function onSold(info) {
   if (mine && !inst()) toast(`🎉 <b>${esc(info.p.name)}</b> is yours · ${fmt(info.price)}`, 3000);
   else if (G.shortlist.has(info.p.id) && !inst()) toast(`⭐ ${esc(info.p.name)} → ${chip(info.team)} ${fmt(info.price)}`, 2800);
   if (info.record && !inst()) toast(`📈 <b>Auction record!</b> ${esc(info.p.name)} ${fmt(info.price)}`, 3000);
+  else if (info.steal && !mine && !inst()) toast(`💎 <b>Steal!</b> ${esc(info.p.name)} → ${chip(info.team)} for just ${fmt(info.price)}`, 3200);
   if (inst()) return;
   hideCallout();
   const t = TBY[info.team];

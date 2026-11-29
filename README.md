@@ -60,7 +60,7 @@ When a new version is released, it downloads in the background and loads the nex
 
 ## Under the hood
 - Plain HTML, CSS and JavaScript: no framework, no dependencies, no build step.
-- AI bidders value each player against their purse, squad needs and overseas slots, with distinct personas. Every auction each club also has its own mood (bolder or more cautious than usual, a role it's keen on, a few players it badly wants), the room runs hot or cold from lot to lot, and a club that misses out on a player may panic-buy the next. So the same star can go cheap one year and break the record the next. Mini-auctions run hotter, because clubs have more money for each open place.
+- AI bidders value each player against their purse, squad needs and overseas slots, with distinct personas. Every auction each club also has its own mood (bolder or more cautious than usual, a role it's keen on, a few players it badly wants), the room runs hot or cold from lot to lot, and a club that misses out on a player may panic-buy the next. Now and then the room goes quiet for a big name and he goes for a steal, or even unsold. So the same star can go cheap one year and break the record the next. Mini-auctions run hotter, because clubs have more money for each open place.
 - A ball-by-ball match engine that models the powerplay, middle and death overs, pitch conditions and dew, calibrated against IPL 2024–25 scoring.
 - Monte-Carlo season simulations power the forecast.
 - An installable web app: a service worker keeps a full copy of the game for offline play and swaps in updates as one complete set, so the files never mix versions.

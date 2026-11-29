@@ -270,6 +270,7 @@ const Auction = (() => {
       const keen = Math.min(1.6, v / p.base) / 1.6;
       let pr = (0.05 + 0.42 * Math.pow(q, 1.5) + 0.18 * keen) * Math.min(1.15, need) * purseF * T.t.persona.agg;
       pr = Math.max(0, Math.min(0.62, pr + (rand() - 0.5) * 0.12));
+      if (lot.quiet) pr *= 0.3; // a quiet room: most clubs sit on their hands
       if (rand() < pr) chosen.add(id); else passive.push(id);
     }
     lot.late = null;
@@ -289,7 +290,7 @@ const Auction = (() => {
     let v = valuation(T, p) * Math.exp(G() * 0.24);
     // this auction's mood (see makeMood), how hot the room is for this lot, and any panic after losing out
     v *= (m.agg || 1) * (p.cat === m.fav ? m.favMult : 1) * (1 + ((m.hunger || {})[p.cat] || 0));
-    if (S.lot && S.lot.p === p) v *= S.lot.heat || 1;
+    if (S.lot && S.lot.p === p) v *= (S.lot.heat || 1) * (S.lot.quiet ? 0.45 + rand() * 0.3 : 1);
     if (target) v *= target;
     if (p.ovr >= 86 && rand() < 0.18) v *= 1.35; // someone falls in love
     if (prevOf(p) === T.id) v *= 1.05; // familiarity
@@ -439,6 +440,9 @@ const Auction = (() => {
       p, set: entry.set, bid: 0, bidder: null, going: 0, history: [], inFight: new Set(), dropped: new Set(),
       vals: {}, nbids: 0, instant: false, done: false,
       heat: Math.exp(G() * 0.2), // how hot the room is for this player: bargains some lots, bidding wars others
+      // Now and then the room goes quiet for a big name (doubts over form or fitness, clubs saving their
+      // purse for later): fewer clubs bid and those who do value him lower, so a star can go for a steal
+      quiet: p.ovr >= 80 && rand() < 0.12,
     };
     S.lot = lot;
     for (const id of S.order) {
@@ -448,6 +452,7 @@ const Auction = (() => {
     }
     pickInterest(lot);
     emit('onLot', lot);
+    if (lot.quiet && !isInstant()) log(`🤫 The room has gone quiet for ${p.name}. Doubts over form and fitness?`, 'announce');
     if (!isInstant()) log(`🎙️ Next up: ${p.name} (${p.role}) — base ${fmt(p.base)}`, 'announce');
     if (userIn(lot)) await wait(Math.max(1500 / S.speed, S.hammer * 0.8), false, true, 'intro');
     else await wait(1500);
@@ -554,8 +559,10 @@ const Auction = (() => {
     lot.done = true; afterLot(lot, winner.id);
     const rec = !S.record || price > S.record.price;
     if (rec) S.record = { price, name: p.name, team: winner.id };
-    if (!isInstant() || winner.user) log(`🔨 SOLD! ${p.name} to ${winner.t.short} for ${fmt(price)}${viaRTM ? ' (RTM)' : ''}`, 'sold');
-    emit('onSold', { lot, p, team: winner.id, price, rtm: viaRTM, record: rec && price >= 1000 });
+    // a genuine bargain: a big name for well under his market value (about 2–4 an auction)
+    const steal = p.ovr >= 82 && price <= 0.65 * baseValue(p);
+    if (!isInstant() || winner.user) log(`🔨 SOLD! ${p.name} to ${winner.t.short} for ${fmt(price)}${viaRTM ? ' (RTM)' : ''}${steal ? ' 💎 What a steal!' : ''}`, 'sold');
+    emit('onSold', { lot, p, team: winner.id, price, rtm: viaRTM, record: rec && price >= 1000, steal });
     await wait(Math.max(1700 / S.speed, lot.passed ? 800 : 1500), true, true, 'result');
   }
 
