@@ -57,6 +57,7 @@ const Auction = (() => {
     }
     S.kind = opts.kind || 'mega'; S.prev = opts.prev || null; S.ovsFeeCap = opts.ovsFeeCap || null;
     S.autopilot = false; S.simAll = false; S.simSet = null; S.skipSet = null; S.skipAll = false; S.lot = null; S.paused = false; S.lots = buildLots(opts.pool); S.idx = 0; S.unsold = []; S.sales = []; S.record = null; S.done = false; S.phase = 'main';
+    for (const id of S.order) if (!S.teams[id].user) S.teams[id].mood = makeMood(S.teams[id]);
   }
 
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -272,7 +273,7 @@ const Auction = (() => {
       if (rand() < pr) chosen.add(id); else passive.push(id);
     }
     lot.late = null;
-    if (passive.length && rand() < 0.18) {
+    if (passive.length && rand() < 0.24) {
       const id = passive[Math.floor(rand() * passive.length)];
       lot.late = { id, after: Math.max(p.base, Math.floor(lot.vals[id] * (0.45 + 0.35 * rand()))) };
     }
@@ -284,10 +285,45 @@ const Auction = (() => {
   const shortfall = () => S.order.reduce((n, id) => n + Math.max(0, MIN_SQUAD - S.teams[id].squad.length), 0);
   function aiValue(T, p) {
     if (T.user) return Math.floor(managerValue(T, p) * Math.exp(G() * 0.06));
-    let v = valuation(T, p) * Math.exp(G() * 0.2);
+    const m = T.mood || {}, target = m.targets && m.targets[p.id];
+    let v = valuation(T, p) * Math.exp(G() * 0.24);
+    // this auction's mood (see makeMood), how hot the room is for this lot, and any panic after losing out
+    v *= (m.agg || 1) * (p.cat === m.fav ? m.favMult : 1) * (1 + ((m.hunger || {})[p.cat] || 0));
+    if (S.lot && S.lot.p === p) v *= S.lot.heat || 1;
+    if (target) v *= target;
     if (p.ovr >= 86 && rand() < 0.18) v *= 1.35; // someone falls in love
     if (prevOf(p) === T.id) v *= 1.05; // familiarity
-    return Math.floor(Math.min(v, softCap(T, p) * 1.15, hardCap(T)));
+    // the mood moves a club's ceiling too: a bold club will go higher than usual for a star, a cautious one won't
+    return Math.floor(Math.min(v, softCap(T, p) * (target ? 1.5 : 1.15) * (m.agg || 1), hardCap(T)));
+  }
+  // Each AI club walks into an auction in its own mood: a bit more or less aggressive than usual, a role
+  // it's keen on this time, and two to four players it badly wants (drawn from the 60 it values most,
+  // likelier the more it values them). Drawn fresh for every auction, so a club can splurge one year
+  // and hold back the next. Kept in the auction state, so a saved game keeps it.
+  function makeMood(T) {
+    const cats = ['WK', 'BAT', 'AR', 'PACE', 'SPIN'];
+    // agg is centred a little below 1, so the targets, panic buys and keen roles add variety rather than inflation
+    const mood = { agg: Math.exp(G() * 0.15 - 0.09), fav: cats[Math.floor(rand() * cats.length)], favMult: 1.08 + rand() * 0.17, targets: {}, hunger: {} };
+    const cands = S.lots.map(e => e.p).filter(p => canHold(T, p))
+      .map(p => ({ p, w: baseValue(p) * taste(T.t, p) * needMult(T, p) })).sort((x, y) => y.w - x.w).slice(0, 60);
+    for (let k = 2 + Math.floor(rand() * 3); k > 0 && cands.length; k--) {
+      let r = rand() * cands.reduce((s, c) => s + c.w, 0), i = 0;
+      while (i < cands.length - 1 && (r -= cands[i].w) > 0) i++;
+      mood.targets[cands[i].p.id] = Math.round((1.15 + rand() * 0.25) * 100) / 100;
+      cands.splice(i, 1);
+    }
+    return mood;
+  }
+  // after a lot: clubs that fought hard for the player and lost him want the next one in that role
+  // more (panic buys), up to +30%; the club that got him calms down in that role
+  function afterLot(lot, winnerId) {
+    for (const id of lot.inFight) {
+      const T = S.teams[id];
+      if (!T.mood || id === winnerId || (lot.trueVals[id] || 0) < lot.bid * 0.9) continue;
+      T.mood.hunger[lot.p.cat] = Math.min(0.3, (T.mood.hunger[lot.p.cat] || 0) + 0.08);
+    }
+    const W = winnerId && S.teams[winnerId];
+    if (W && W.mood) W.mood.hunger[lot.p.cat] = 0;
   }
 
   /* ---------- the user's AI manager: builds a squad the way a person would ----------
@@ -402,6 +438,7 @@ const Auction = (() => {
     const lot = {
       p, set: entry.set, bid: 0, bidder: null, going: 0, history: [], inFight: new Set(), dropped: new Set(),
       vals: {}, nbids: 0, instant: false, done: false,
+      heat: Math.exp(G() * 0.2), // how hot the room is for this player: bargains some lots, bidding wars others
     };
     S.lot = lot;
     for (const id of S.order) {
@@ -430,7 +467,7 @@ const Auction = (() => {
           for (let i = 0; i < cands.length; i++) { if ((r -= w[i]) < 0) { chosen = cands[i]; break; } }
           let bidAmt = amt, jump = false;
           const myV = lot.vals[chosen.id];
-          if (lot.bidder && amt >= 200 && myV > amt * 1.7 && rand() < 0.09) {
+          if (lot.bidder && amt >= 100 && myV > amt * 1.5 && rand() < 0.13) {
             const tgt = Math.min(myV * 0.8, hardCap(chosen));
             const j = ladder(amt, amt + (tgt - amt) * 0.5);
             if (j > amt + inc(amt) * 2 && j <= tgt) { bidAmt = j; jump = true; }
@@ -460,7 +497,7 @@ const Auction = (() => {
 
     if (!lot.bidder) {
       lot.done = true;
-      S.unsold.push(p);
+      S.unsold.push(p); afterLot(lot, null);
       if (!isInstant()) log(`❌ UNSOLD — ${p.name} finds no buyer.`, 'unsold');
       emit('onUnsold', lot);
       await wait(Math.max(1200 / S.speed, lot.passed ? 600 : 1100), true, true, 'result');
@@ -514,7 +551,7 @@ const Auction = (() => {
       }
     }
     finalize(winner, p, price, viaRTM ? 'rtm' : 'bid', lot.set);
-    lot.done = true;
+    lot.done = true; afterLot(lot, winner.id);
     const rec = !S.record || price > S.record.price;
     if (rec) S.record = { price, name: p.name, team: winner.id };
     if (!isInstant() || winner.user) log(`🔨 SOLD! ${p.name} to ${winner.t.short} for ${fmt(price)}${viaRTM ? ' (RTM)' : ''}`, 'sold');
