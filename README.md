@@ -12,7 +12,7 @@ Two ways to play:
 
 **Real IPL mode**
 - Every club's real IPL 2027 squad, salaries and purse, from the retentions announced in November 2026, with the trades of the 2026–27 window (Pant to DC, Hardik to PBKS and more)
-- The 2027 mini-auction pool is the players clubs actually released. There's no RTM, and an overseas player's fee is capped at ₹18 Cr: the club pays the full bid and the rest goes to the BCCI.
+- The 2027 mini-auction uses the official auction list: all 282 players in the official 39 sets and order (from Capped Batters 1), each at his registered base price. There's no RTM, and an overseas player's fee is capped at ₹18 Cr: the club pays the full bid and the rest goes to the BCCI.
 - In 2028 every club retains up to 6 players at the fixed prices (₹18, 14, 11, 18, 14 Cr; ₹4 Cr uncapped), and RTM cards return for the mega auction. In mini-auction years clubs release players, and the purse is the cap minus the salaries they keep.
 - You choose your own retentions and releases. The AI clubs decide theirs by the same rules.
 
@@ -91,6 +91,7 @@ Player ratings live in `js/data.js`. Edit a player's `bat`, `pow`, `bowl`, `eco`
 ## Where the real data comes from
 - **2027 squads, retained and released players, and purses:** the official retention lists published on iplt20.com in November 2026, cross-checked against news reports. In every club's figures, the purse plus the salaries plus any retention-slab charge comes to the ₹130 Cr cap.
 - **Salaries:** each player's 2026 contract (ESPNcricinfo, checked against Wikipedia), with the fees changed in the 2026–27 trades.
+- **2027 auction pool:** the official IPL 2027 auction list (iplt20.com, 3 December 2026): 282 players, their sets, order and base prices. 225 of them weren't in a 2026 squad; their ratings are the game's estimates, from each player's standing, international caps, IPL matches and base price. These new players appear only in Real IPL mode.
 - **Rules from 2028 onwards** hadn't been announced in November 2026. The game assumes the 2025–27 cycle's rules carry on, with a ₹130 Cr purse.
 
 ## Disclaimer

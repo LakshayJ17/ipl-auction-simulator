@@ -12,7 +12,7 @@
    ===================================================================== */
 const Real = (() => {
   const _isNode = typeof module !== 'undefined' && typeof window === 'undefined';
-  const D = _isNode ? require('./data.js') : { TEAMS, PLAYERS, REAL };
+  const D = _isNode ? require('./data.js') : { TEAMS, PLAYERS, REAL, makeSets };
   const Au = _isNode ? require('./auction.js') : Auction;
   const R = D.REAL;
   const BYNAME = new Map(D.PLAYERS.map(p => [p.name, p]));
@@ -32,6 +32,11 @@ const Real = (() => {
   const salaryOf = (team, p) => { const b = team.buys && team.buys.find(x => x.p.id === p.id); return b ? b.price : p.base; };
   // what a club expects a player would cost to buy back at auction (the market value, its own taste)
   const worth = (p, t) => Au.baseValue(p) * Au.taste(t, p) * 1.6;
+  // sets and base prices for an auction's pool: marquee sets of the biggest names in a mega auction
+  function setsFor(pool, kind) {
+    const marquee = kind === 'mega' ? pool.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 16).map(p => p.name) : [];
+    return D.makeSets(pool, marquee);
+  }
 
   /* ---------------- 2027: the real starting point ---------------- */
   function start() {
@@ -45,10 +50,16 @@ const Real = (() => {
       teams[t.id] = { squad, purse: r.purse, rtm: 0 };
     }
     const away = new Set(Y.unavailable || []); // withdrew from IPL 2027 only: back in the pool from 2028
-    const pool = D.PLAYERS.filter(p => !kept.has(p.id) && !retired.has(p.name) && !away.has(p.name));
+    // The official auction list (3 Dec 2026): exactly those players, in the official sets and order, at
+    // their registered base prices. Without it, every released player, in sets built here.
+    const A = Y.auction;
+    const pool = A ? A.players.map(([name]) => BYNAME.get(name))
+      : D.PLAYERS.filter(p => !kept.has(p.id) && !retired.has(p.name) && !away.has(p.name) && !p.realOnly);
+    const sets = A ? { sets: A.sets, setOf: Object.fromEntries(A.players.map(([n, set]) => [BYNAME.get(n).id, set])),
+      base: Object.fromEntries(A.players.map(([n, , b]) => [BYNAME.get(n).id, b])) } : setsFor(pool, 'mini');
     const released = {};
     for (const t of D.TEAMS) released[t.id] = (Y.teams[t.id].released || []).map(n => BYNAME.get(n)).filter(Boolean);
-    return { year: 2027, kind: 'mini', when: Y.when, teams, pool, prev: null, ovsFeeCap: RULES.mini.ovsFeeCap, released, real: true };
+    return { year: 2027, kind: 'mini', when: Y.when, teams, pool, prev: null, ovsFeeCap: RULES.mini.ovsFeeCap, released, real: true, official: !!A, ...sets };
   }
 
   /* ---------------- later years ---------------- */
@@ -120,7 +131,7 @@ const Real = (() => {
       }
     }
     const pool = D.PLAYERS.filter(p => !kept.has(p.id) && !retired.has(p.name));
-    return { year, kind, teams, pool, prev: kind === 'mega' ? prev : null, ovsFeeCap: kind === 'mini' ? RULES.mini.ovsFeeCap : null, released, assumed: year >= RULES.assumedFrom };
+    return { year, kind, teams, pool, prev: kind === 'mega' ? prev : null, ovsFeeCap: kind === 'mini' ? RULES.mini.ovsFeeCap : null, released, assumed: year >= RULES.assumedFrom, ...setsFor(pool, kind) };
   }
 
   return { start, plan, isMega, RULES, checkKeep, megaCosts, aiKeepMega, aiKeepMini, salaryOf, worth };

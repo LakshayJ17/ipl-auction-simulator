@@ -99,7 +99,7 @@ function renderHome() {
       <button class="mode-card ${real ? 'sel' : ''}" data-mode="real" role="radio" aria-checked="${real}"><b>🏟️ Real IPL</b>
         <span>Start from every club's actual 2027 retentions and purse, then a mega auction with retentions in 2028, and on.</span></button>
       <button class="mode-card ${real ? '' : 'sel'}" data-mode="fantasy" role="radio" aria-checked="${!real}"><b>🎲 Fantasy mega auction</b>
-        <span>No retentions: all ${PLAYERS.length} players in one auction, ₹120 Cr each.</span></button>
+        <span>No retentions: all ${FANTASY.length} players in one auction, ₹120 Cr each.</span></button>
     </div>
     <div class="team-grid">${TEAMS.map(t => {
       const r = real && start.teams[t.id];
@@ -170,7 +170,7 @@ function renderRealPool() {
   $('#screen').innerHTML = `<div class="wrap">
     <div class="pool-head">
       <div><h2>IPL ${plan.year} ${mega ? 'mega auction' : 'mini-auction'}${plan.when ? ` · ${esc(plan.when)}` : ''}</h2>
-        <div class="muted">${plan.pool.length} players up for auction · ${mega ? 'RTM cards in play' : 'no RTM in a mini-auction'}${plan.assumed ? ' · rules assumed (see 📖 Rules)' : ' · real retentions'}</div></div>
+        <div class="muted">${plan.pool.length} players up for auction${plan.official ? ' (the official list, 3 Dec 2026)' : ''} · ${mega ? 'RTM cards in play' : 'no RTM in a mini-auction'}${plan.assumed ? ' · rules assumed (see 📖 Rules)' : ' · real retentions'}</div></div>
       <div class="row"><button id="rrules">📖 Rules</button><button class="primary" id="beginBtn">Start auction →</button></div>
     </div>
     <div class="grid2">
@@ -180,6 +180,7 @@ function renderRealPool() {
           ${me.squad.slice().sort((a, b) => ord[a.p.role] - ord[b.p.role] || b.p.ovr - a.p.ovr).map(x => `<tr><td>${flag(x.p)} ${pl(x.p)}${x.p.ovs ? ' <span class="muted">✈</span>' : ''}</td><td>${roleShort(x.p)}</td><td class="num"><b>${x.p.ovr}</b></td><td class="num gold">${fmt(x.price)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nobody retained.</td></tr>'}</table></div></div>
       <div class="panel"><h3>The other clubs</h3>${clubsTableHTML(plan)}</div>
     </div>
+    <details class="panel order" style="margin-top:14px"><summary>Auction order <span class="muted">${plan.sets.length} sets: ${plan.sets.slice(0, 6).map(x => x.code).join(' → ')} → …</span></summary>${auctionOrderHTML()}</details>
     <div class="panel" style="margin-top:14px"><h3>Auction pool</h3>${poolPanel()}</div>
   </div>`;
   $('#beginBtn').onclick = beginAuction;
@@ -371,14 +372,21 @@ function resumeAuction() {
 
 /* ---------------- Player pool (shown before the auction, and from the More menu) ---------------- */
 G.shortlist = new Set(); G.poolCat = 'ALL'; G.poolSet = 'ALL'; G.poolSort = 'set'; G.poolQ = ''; G.sqOpen = false;
-const SBY = Object.fromEntries(SETS.map(s => [s.code, s]));
-const SBYNAME = Object.fromEntries(SETS.map(s => [s.name, s]));
-const SORDER = Object.fromEntries(SETS.map((s, i) => [s.code, i]));
+// The current auction's sets: in Real IPL mode this year's (the official list in 2027), otherwise the
+// fantasy sets. A player's set and base price can differ from auction to auction.
+const FANTASY = PLAYERS.filter(p => !p.realOnly); // the fantasy auction's players
+const realPlan = () => G.mode === 'real' && G.plan && G.plan.sets ? G.plan : null;
+const curSets = () => (realPlan() || { sets: SETS }).sets;
+const SBY = new Proxy({}, { get: (_, code) => curSets().find(s => s.code === code) });
+const SBYNAME = new Proxy({}, { get: (_, name) => curSets().find(s => s.name === name) });
+const setOrder = code => { const i = curSets().findIndex(s => s.code === code); return i < 0 ? 999 : i; };
+const setOfP = p => realPlan() ? realPlan().setOf[p.id] : p.set;
+const baseOfP = p => realPlan() && realPlan().base[p.id] != null ? realPlan().base[p.id] : p.base;
 const CAT_FILTERS = [['ALL', 'All'], ['M', 'Marquee'], ['BAT', 'Batters'], ['AR', 'All-Rounders'], ['WK', 'Wicketkeepers'], ['PACE', 'Fast Bowlers'], ['SPIN', 'Spinners'], ['UNC', 'Uncapped'], ['OVS', 'Overseas'], ['STAR', '⭐ Shortlist']];
 const setCls = s => s.cat === 'M' ? 'cM' : s.unc ? 'cU' : 'c' + s.cat;
-const setTag = code => { const s = SBY[code]; return `<span class="gtag ${setCls(s)}" title="${esc(s.name)} · base ${fmt(s.base)}">${code}</span>`; };
+const setTag = code => { const s = SBY[code]; if (!s) return '<span class="muted">—</span>'; return `<span class="gtag ${setCls(s)}" title="${esc(s.name)} · base ${fmt(s.base)}">${code}</span>`; };
 const catMatch = (p, f) => {
-  const s = SBY[p.set];
+  const s = SBY[setOfP(p)] || { cat: p.cat, unc: p.unc };
   if (f === 'ALL') return true;
   if (f === 'M') return s.cat === 'M';
   if (f === 'UNC') return s.unc;
@@ -398,21 +406,21 @@ function poolStatus(p) {
 function poolPanel() {
   return `<div class="filters">${CAT_FILTERS.map(([k, l]) => `<button class="small pf ${G.poolCat === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
     <div class="row" style="margin:10px 0"><input type="search" id="poolSearch" placeholder="🔍 Search players" value="${esc(G.poolQ)}" style="flex:1;min-width:0">
-      <select id="poolSet"><option value="ALL">All sets</option>${SETS.map(s => `<option value="${s.code}">${s.code} · ${fmt(s.base)}</option>`).join('')}</select>
+      <select id="poolSet"><option value="ALL">All sets</option>${curSets().map(s => `<option value="${s.code}">${s.code} · ${fmt(s.base)}</option>`).join('')}</select>
       <select id="poolSort"><option value="set">Order</option><option value="ovr">OVR</option><option value="name">Name</option></select></div>
     <div class="scroll pool-scroll" id="poolList"></div>`;
 }
 // the players up for auction (real mode: this year's pool) and the team each played for last
-const poolPlayers = () => G.mode === 'real' && G.plan ? G.plan.pool : PLAYERS;
+const poolPlayers = () => G.mode === 'real' && G.plan ? G.plan.pool : FANTASY;
 const lastTeam = p => G.mode === 'real' && G.plan && G.plan.prev ? G.plan.prev[p.id] || null : p.prev;
 function renderPoolList(withStatus) {
   const q = G.poolQ.trim().toLowerCase();
-  let list = poolPlayers().filter(p => catMatch(p, G.poolCat) && (G.poolSet === 'ALL' || p.set === G.poolSet));
+  let list = poolPlayers().filter(p => catMatch(p, G.poolCat) && (G.poolSet === 'ALL' || setOfP(p) === G.poolSet));
   if (q) list = list.filter(p => p.name.toLowerCase().includes(q));
-  list.sort(G.poolSort === 'name' ? (a, b) => a.name.localeCompare(b.name) : G.poolSort === 'ovr' ? (a, b) => b.ovr - a.ovr : (a, b) => SORDER[a.set] - SORDER[b.set] || b.ovr - a.ovr);
+  list.sort(G.poolSort === 'name' ? (a, b) => a.name.localeCompare(b.name) : G.poolSort === 'ovr' ? (a, b) => b.ovr - a.ovr : (a, b) => setOrder(setOfP(a)) - setOrder(setOfP(b)) || b.ovr - a.ovr);
   $('#poolList').innerHTML = `<table class="pool"><tr><th></th><th>Player</th><th class="hide-m">Role</th><th class="num">OVR</th><th>Set</th><th class="num hide-m">Base</th><th class="hide-m">${G.mode === 'real' ? 'Last' : '2026'}</th>${withStatus ? '<th>Status</th>' : ''}</tr>
     ${list.map(p => `<tr><td><button class="star ${G.shortlist.has(p.id) ? 'on' : ''}" data-star="${p.id}" aria-label="Shortlist ${esc(p.name)}">${G.shortlist.has(p.id) ? '★' : '☆'}</button></td>
-      <td>${flag(p)} ${pl(p)}${p.ovs ? ' <span class="muted">✈</span>' : ''}</td><td class="hide-m">${roleShort(p)}</td><td class="num"><b>${p.ovr}</b></td><td>${setTag(p.set)}</td><td class="num hide-m">${fmt(p.base)}</td>
+      <td>${flag(p)} ${pl(p)}${p.ovs ? ' <span class="muted">✈</span>' : ''}</td><td class="hide-m">${roleShort(p)}</td><td class="num"><b>${p.ovr}</b></td><td>${setTag(setOfP(p))}</td><td class="num hide-m">${fmt(baseOfP(p))}</td>
       <td class="hide-m">${lastTeam(p) ? chip(lastTeam(p)) : '<span class="muted">—</span>'}</td>${withStatus ? `<td>${poolStatus(p)}</td>` : ''}</tr>`).join('')}</table>
     <div class="muted" style="margin-top:6px;font-size:12px">${list.length} player${list.length === 1 ? '' : 's'}${G.poolCat === 'STAR' && !list.length ? '. Tap ☆ next to a player to shortlist them.' : ''}</div>`;
   $$('[data-star]').forEach(b => b.onclick = e => {
@@ -431,7 +439,7 @@ function wirePool(withStatus) {
   renderPoolList(withStatus);
 }
 function auctionOrderHTML() {
-  return `<div class="setflow">${SETS.map(s => `<span class="gtag ${setCls(s)}" title="${esc(s.name)} · ${s.n} players · base ${fmt(s.base)}">${s.code} <small>${fmt(s.base).replace('₹', '')}</small></span>`).join('')}</div>`;
+  return `<div class="setflow">${curSets().map(s => `<span class="gtag ${setCls(s)}" title="${esc(s.name)} · ${s.n} players · base ${fmt(s.base)}">${s.code} <small>${fmt(s.base).replace('₹', '')}</small></span>`).join('')}</div>`;
 }
 function renderPool() {
   if (G.mode === 'real') return renderRealPool();
@@ -439,7 +447,7 @@ function renderPool() {
   setTop(chip(G.userId));
   $('#screen').innerHTML = `<div class="wrap">
     <div class="pool-head">
-      <div><h2>Auction pool</h2><div class="muted">${PLAYERS.length} players · ${SETS.length} sets · tap ☆ to shortlist</div></div>
+      <div><h2>Auction pool</h2><div class="muted">${FANTASY.length} players · ${SETS.length} sets · tap ☆ to shortlist</div></div>
       <button class="primary" id="beginBtn">Start auction →</button>
     </div>
     <details class="panel order"><summary>Auction order <span class="muted">M1 → M2 → BA1 → AL1 → WK1 → FA1 → SP1 → uncapped → …</span></summary>${auctionOrderHTML()}</details>
@@ -531,7 +539,7 @@ function doBid() { Auction.userBid(0); updateBid(AS().lot); }
 function doPass() { Auction.passLot(); updateBid(AS().lot); }
 function quickBid(delta) {
   const lot = AS().lot; if (!lot) return;
-  const cur = lot.bidder ? lot.bid : lot.p.base;
+  const cur = lot.bidder ? lot.bid : Auction.baseOf(lot.p);
   if (!Auction.userBidTo(cur + delta)) toast(Auction.userCanBid().why || 'Not enough purse for that bid');
   updateBid(lot);
 }
@@ -730,7 +738,7 @@ function showCallout(step) {
 function hideCallout() { const c = $('#callout'); if (c) c.className = 'callout hidden'; const st = $('#stage'); if (st) delete st.dataset.step; }
 function updateBid(lot, bump) {
   if (!lot || G.screen !== 'auction' || !$('#curbid')) return;
-  const cur = lot.bidder ? lot.bid : lot.p.base;
+  const cur = lot.bidder ? lot.bid : Auction.baseOf(lot.p);
   $('#cblabel').textContent = lot.bidder ? 'Current bid' : 'Base price';
   const cb = $('#curbid');
   cb.textContent = fmt(cur);
@@ -1845,7 +1853,7 @@ function showPlayer(id) {
     <div style="margin-top:8px">${tagsHTML(p)}</div>
     ${p.stat ? `<div class="statline">📊 ${esc(p.stat)}</div>` : ''}
     ${seasonLine}
-    <p class="muted">2026 team: ${p.prev ? chip(p.prev) + ' ' + esc(TBY[p.prev].name) : 'Free agent'} · Base price ${fmt(p.base)}</p>
+    <p class="muted">2026 team: ${p.prev ? chip(p.prev) + ' ' + esc(TBY[p.prev].name) : 'Free agent'} · Base price ${fmt(baseOfP(p))}</p>
     ${auctionLine ? `<p>${auctionLine}</p>` : ''}${nowLine}
     <div class="row" style="justify-content:flex-end"><button data-close>Close</button></div>`);
 }

@@ -45,7 +45,7 @@ const TEAMS = [
 const COUNTRY = {
   IND: { flag: '🇮🇳', name: 'India' }, AUS: { flag: '🇦🇺', name: 'Australia' }, ENG: { flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', name: 'England' },
   SA: { flag: '🇿🇦', name: 'South Africa' }, NZ: { flag: '🇳🇿', name: 'New Zealand' }, WI: { flag: '🌴', name: 'West Indies' },
-  AFG: { flag: '🇦🇫', name: 'Afghanistan' }, SL: { flag: '🇱🇰', name: 'Sri Lanka' }, BAN: { flag: '🇧🇩', name: 'Bangladesh' },
+  AFG: { flag: '🇦🇫', name: 'Afghanistan' }, USA: { flag: '🇺🇸', name: 'United States' }, ZIM: { flag: '🇿🇼', name: 'Zimbabwe' }, SL: { flag: '🇱🇰', name: 'Sri Lanka' }, BAN: { flag: '🇧🇩', name: 'Bangladesh' },
 };
 
 const BOWL_TYPE = {
@@ -345,6 +345,241 @@ P('Lungi Ngidi', 'SA', 'BOWL', 'DC', 20, 30, 79, 72, 'RF', 'L', 'PP', 'Hit-the-d
 P('Dasun Shanaka', 'SL', 'AR', 'RR', 64, 82, 62, 60, 'RM', 'F', 'HIT', 'Big-hitting finisher who bowls handy seam');
 U('Saurabh Dubey', 'KKR', 'BOWL', 'LF', 'L', 62);
 
+/* ---------------- New in the official IPL 2027 auction list (Real IPL mode only) ----------------
+   Players on the official list (iplt20.com, 3 Dec 2026) who weren't in a 2026 squad above. They aren't
+   in the fantasy auction. Ratings are the game's estimates: capped players from their standing,
+   international caps and IPL experience; uncapped players from their base price and IPL matches.
+   N27(name, country, role, 2026 team, bowling type, batting position, OVR, base price (lakh), uncapped, note) */
+function N27(n, c, r, t, bt, pos, ovr, base, unc, stat) {
+  const s = r === 'BOWL' ? { bat: 15, pow: 25, bowl: ovr + 1, eco: ovr - 1 } : r === 'AR' ? { bat: ovr - 3, pow: ovr + 3, bowl: ovr - 2, eco: ovr - 3 } : { bat: ovr, pow: ovr + 2, bowl: 10, eco: 15 };
+  RAW.push({ name: n, c, role: r, prev: t || undefined, ...s, bt, pos, tags: unc ? ['UNC'] : [], stat, base, fix: ovr, realOnly: true });
+}
+N27("Bevon Jacobs", "NZ", "BAT", "", "RM", "T", 74, 200, false, "16 T20Is");
+N27("Sineth Jayawardena", "SL", "BAT", "", "OS", "T", 68, 75, false, "4 T20Is");
+N27("Ben Stokes", "ENG", "AR", "", "RM", "M", 83, 200, false, "43 T20Is · 45 IPL matches");
+N27("Deepak Hooda", "IND", "AR", "", "OS", "M", 70, 75, false, "21 T20Is · 125 IPL matches");
+N27("Dian Forrester", "SA", "AR", "CSK", "RM", "M", 69, 75, false, "5 T20Is");
+N27("Duan Jansen", "SA", "AR", "", "LF", "M", 71, 100, false, "4 T20Is · 1 IPL matches");
+N27("Nathan Smith", "NZ", "AR", "", "RF", "M", 71, 100, false, "6 T20Is");
+N27("Shamar Springer", "WI", "AR", "", "RF", "M", 69, 75, false, "12 T20Is");
+N27("Connor Esterhuizen", "SA", "WK", "GT", "", "M", 70, 75, false, "10 T20Is");
+N27("Kusal Mendis", "SL", "WK", "", "", "M", 78, 100, false, "112 T20Is · 1 IPL matches");
+N27("Shai Hope", "WI", "WK", "", "", "M", 80, 200, false, "75 T20Is · 9 IPL matches");
+N27("Arab Gul", "AFG", "BOWL", "", "LS", "L", 67, 75, false, "2 T20Is");
+N27("Maheesh Theekshana", "SL", "BOWL", "", "OS", "L", 80, 100, false, "89 T20Is · 38 IPL matches");
+N27("Mahipal Lomror", "IND", "BAT", "MI", "SLA", "T", 69, 40, true, "40 IPL matches");
+N27("Pukhraj Mann", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Uday Saharan", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Yash Dhull", "IND", "BAT", "", "OS", "T", 60, 30, true, "4 IPL matches");
+N27("Khilan Patel", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Krish Bhagat", "IND", "AR", "MI", "RF", "M", 59, 30, true, "3 IPL matches");
+N27("M Hemanth Reddy", "IND", "AR", "", "LS", "M", 59, 30, true, "");
+N27("Manvanth Kumar", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Sukhdeep Singh Bajwa", "IND", "AR", "", "RF", "M", 59, 30, true, "");
+N27("Vikalp Tiwari", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Bipin Saurabh", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Mohammed Azharuddeen", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Ravi Singh", "IND", "WK", "RR", "", "M", 59, 30, true, "1 IPL matches");
+N27("SDNV Prasad", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Siddharth Joon", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Yash Dalal", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Abhilash Shetty", "IND", "BOWL", "", "LF", "L", 59, 30, true, "");
+N27("Money Grewal", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Pratyush Kumar", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Raj Limbani", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Satyanarayana Raju", "IND", "BOWL", "", "RM", "L", 59, 30, true, "2 IPL matches");
+N27("Badal Rawat", "IND", "BOWL", "", "SLA", "L", 59, 30, true, "");
+N27("Bailapudi Yeswanth", "IND", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Gurdeep Singh Sodhi", "IND", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Kartik Chadha", "IND", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Kumar Kartikeya", "IND", "BOWL", "", "SLA", "L", 61, 30, true, "16 IPL matches");
+N27("Shivam Shukla", "IND", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Dan Lawrence", "ENG", "AR", "", "OS", "M", 72, 200, false, "New to the IPL");
+N27("James Coles", "ENG", "AR", "", "SLA", "M", 69, 75, false, "4 T20Is");
+N27("Keemo Paul", "WI", "AR", "", "RF", "M", 73, 150, false, "26 T20Is · 8 IPL matches");
+N27("Michael Bracewell", "NZ", "AR", "", "OS", "M", 78, 200, false, "52 T20Is · 5 IPL matches");
+N27("Nikhil Chaudhary", "AUS", "AR", "", "LS", "M", 70, 100, false, "8 T20Is");
+N27("Tom Curran", "ENG", "AR", "", "RF", "M", 74, 200, false, "30 T20Is · 13 IPL matches");
+N27("Wiaan Mulder", "SA", "AR", "", "RM", "M", 75, 200, false, "15 T20Is · 1 IPL matches");
+N27("Will Sutherland", "AUS", "AR", "", "RF", "M", 71, 75, false, "New to the IPL");
+N27("Mahli Beardman", "AUS", "BOWL", "", "RF", "L", 74, 200, false, "1 T20Is");
+N27("Riley Meredith", "AUS", "BOWL", "", "RF", "L", 74, 150, false, "11 T20Is · 18 IPL matches");
+N27("Shamar Joseph", "WI", "BOWL", "", "RF", "L", 77, 75, false, "30 T20Is · 1 IPL matches");
+N27("Sonny Baker", "ENG", "BOWL", "", "RF", "L", 73, 200, false, "4 T20Is");
+N27("Aaryavir Sehwag", "IND", "BAT", "", "LS", "T", 59, 30, true, "");
+N27("Abhinav Manohar", "IND", "BAT", "", "LS", "T", 63, 30, true, "27 IPL matches");
+N27("Ashwin Hebbar", "IND", "BAT", "", "RM", "T", 59, 30, true, "");
+N27("Atharva Taide", "IND", "BAT", "", "SLA", "T", 60, 30, true, "10 IPL matches");
+N27("Balasubramaniam Sachin", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Kodimela Himateja", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Shikhar Mohan", "IND", "BAT", "", "SLA", "T", 59, 30, true, "");
+N27("Emanjot Singh Chahal", "IND", "AR", "RR", "SLA", "M", 59, 30, true, "");
+N27("Karan Lal", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Md Kounain Quraishi", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Nachiket Bhute", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Samant Jakhar", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Sanvir Singh", "IND", "AR", "", "RF", "M", 60, 30, true, "6 IPL matches");
+N27("Andries Gous", "USA", "WK", "", "", "M", 68, 50, false, "");
+N27("Aryan Juyal", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Harvansh Pangalia", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Harvik Desai", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Kunal Chandela", "IND", "WK", "", "OS", "M", 59, 30, true, "");
+N27("Kunal Singh Rathore", "IND", "WK", "", "", "M", 59, 30, true, "1 IPL matches");
+N27("Ruchit Ahir", "IND", "WK", "MI", "", "M", 59, 30, true, "");
+N27("Chetan Sakariya", "IND", "BOWL", "", "LF", "L", 62, 30, true, "20 IPL matches");
+N27("Harsh Raj", "IND", "BOWL", "", "LF", "L", 59, 30, true, "");
+N27("M Nidheesh", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Rishabh Rajput", "IND", "BOWL", "", "LF", "L", 59, 30, true, "");
+N27("Safvan Patel", "IND", "BOWL", "", "LF", "L", 59, 30, true, "");
+N27("Simarjeet Singh", "IND", "BOWL", "", "RF", "L", 61, 30, true, "14 IPL matches");
+N27("Vivek Shelar", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Jhathavedh Subramanyan", "IND", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Karthik B Nair", "IND", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Mohit Rathee", "IND", "BOWL", "", "LS", "L", 59, 30, true, "1 IPL matches");
+N27("Rahul Bhutra", "IND", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Rohan Bhutra", "IND", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Daniel Sams", "AUS", "AR", "", "LF", "M", 74, 150, false, "10 T20Is · 17 IPL matches");
+N27("David Wiese", "SA", "AR", "", "RM", "M", 71, 150, false, "54 T20Is · 19 IPL matches");
+N27("Matthew Forde", "WI", "AR", "", "RF", "M", 75, 125, false, "29 T20Is");
+N27("Mohammad Nabi", "AFG", "AR", "", "OS", "M", 76, 100, false, "155 T20Is · 24 IPL matches");
+N27("Nqobani Mokoena", "SA", "AR", "", "RF", "M", 66, 75, false, "6 T20Is");
+N27("Roston Chase", "WI", "AR", "", "OS", "M", 74, 75, false, "65 T20Is");
+N27("Blessing Muzarabani", "ZIM", "BOWL", "KKR", "RF", "L", 76, 75, false, "100 T20Is · 2 IPL matches");
+N27("Dilshan Madushanka", "SL", "BOWL", "SRH", "LF", "L", 74, 75, false, "22 T20Is · 1 IPL matches");
+N27("Ottneil Baartman", "SA", "BOWL", "", "RF", "L", 74, 100, false, "21 T20Is");
+N27("Umesh Yadav", "IND", "BOWL", "", "RF", "L", 71, 100, false, "9 T20Is · 148 IPL matches");
+N27("Will O'Rourke", "NZ", "BOWL", "", "RF", "L", 75, 200, false, "7 T20Is · 3 IPL matches");
+N27("Aman Mokhade", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Ankit Kumar", "IND", "BAT", "", "RM", "T", 59, 30, true, "");
+N27("Anmolpreet Singh", "IND", "BAT", "", "OS", "T", 60, 30, true, "9 IPL matches");
+N27("Jay Jain", "IND", "BAT", "", "LS", "T", 59, 30, true, "");
+N27("Manan Vohra", "IND", "BAT", "", "", "T", 66, 30, true, "56 IPL matches");
+N27("Paul Walter", "ENG", "BAT", "", "LF", "T", 64, 50, true, "");
+N27("Rahul Kumar", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Arjun Rajput", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Ayush Vartak", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Deepesh Devendran", "IND", "AR", "", "RF", "M", 59, 30, true, "");
+N27("Kartik Yadav", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Mohit Ulva", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("R S Ambrish", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Tripuresh Singh", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Varun Bisht", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Abhishek Pathak", "IND", "WK", "", "OS", "M", 59, 30, true, "");
+N27("Aditya Raval", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Ashish Siwach", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Athish SR", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Dinesh Bana", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Hardik Tamore", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Rituraj Sharma", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Tushar Raheja", "IND", "WK", "", "", "M", 59, 30, true, "");
+N27("Jakeem Pollard", "WI", "BOWL", "", "LF", "L", 63, 40, true, "");
+N27("KM Asif", "IND", "BOWL", "", "RF", "L", 60, 30, true, "7 IPL matches");
+N27("Kuldip Yadav", "IND", "BOWL", "CSK", "LF", "L", 59, 30, true, "3 IPL matches");
+N27("Navpreet Singh", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Pranav Ragavendra", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Sahil Bhaskar", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Sayan Ghosh", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Tom Balkin", "AUS", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Aniket Rahal", "IND", "BOWL", "", "SLA", "L", 59, 30, true, "");
+N27("Jassinder Singh", "IND", "BOWL", "", "OS", "L", 59, 30, true, "");
+N27("Jikku Bright", "IND", "BOWL", "", "OS", "L", 59, 30, true, "");
+N27("Jishan Adil", "IND", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Khairullah Nikmal", "AFG", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Mayur Patel", "IND", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Ramesh Kumar", "IND", "BOWL", "", "SLA", "L", 59, 30, true, "");
+N27("Tejpreet Singh", "IND", "BOWL", "", "LS", "L", 59, 30, true, "");
+N27("Chris Green", "AUS", "AR", "", "OS", "M", 70, 75, false, "1 T20Is · 1 IPL matches");
+N27("Dunith Wellalage", "SL", "AR", "", "SLA", "M", 73, 100, false, "19 T20Is");
+N27("Eathan Bosch", "SA", "AR", "", "RF", "M", 69, 75, false, "4 T20Is");
+N27("Jason Smith", "SA", "AR", "", "RM", "M", 69, 75, false, "11 T20Is");
+N27("Billy Stanlake", "AUS", "BOWL", "", "RF", "L", 72, 125, false, "20 T20Is · 6 IPL matches");
+N27("Lizaad Williams", "SA", "BOWL", "", "RF", "L", 72, 75, false, "20 T20Is · 2 IPL matches");
+N27("Matthew Fisher", "NZ", "BOWL", "", "RF", "L", 70, 100, false, "3 T20Is");
+N27("Aarya Desai", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Adarsh Singh", "IND", "BAT", "", "", "T", 59, 30, true, "");
+N27("Parth Choudhary", "IND", "BAT", "", "", "T", 59, 30, true, "");
+N27("Rohan Kunnummal", "IND", "BAT", "", "LS", "T", 59, 30, true, "");
+N27("Sachin Yadav", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Salman Nizar", "IND", "BAT", "", "", "T", 59, 30, true, "");
+N27("Yajas Sharma", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Aman Bhadoriya", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Arjun Azad", "IND", "AR", "", "LS", "M", 59, 30, true, "");
+N27("Aryaman Singh", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Maxwell Swaminathan", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Pugazhendi Akash", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Ritik Tada", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Sunny Sandhu", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Yash Kadam", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Anshuman Hooda", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Arbind Rai", "IND", "BOWL", "", "RM", "L", 59, 30, true, "");
+N27("Atif Mushtaq", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Ishant Bhardwaj", "IND", "BOWL", "", "LF", "L", 59, 30, true, "");
+N27("JJ Basson", "SA", "BOWL", "", "LF", "L", 59, 30, true, "");
+N27("Rakshan Readdi", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Vidwath Kaverappa", "IND", "BOWL", "", "RF", "L", 59, 30, true, "1 IPL matches");
+N27("Vijay Kumar", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Blair Tickner", "NZ", "BOWL", "", "RF", "L", 72, 100, false, "19 T20Is");
+N27("Jayden Seales", "WI", "BOWL", "", "RF", "L", 74, 150, false, "9 T20Is");
+N27("Matthew Potts", "ENG", "BOWL", "", "RF", "L", 70, 75, false, "1 T20Is");
+N27("Reece Topley", "ENG", "BOWL", "", "LF", "L", 74, 75, false, "35 T20Is · 6 IPL matches");
+N27("Richard Gleeson", "ENG", "BOWL", "RCB", "RF", "L", 71, 150, false, "6 T20Is · 3 IPL matches");
+N27("Anirudh Singh", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Anmol Sharma", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Matthew de Villiers", "SA", "BAT", "", "", "T", 59, 30, true, "");
+N27("Musaif Ajaz", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Rahul Raj Namala", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Dev Lakra", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Eden Apple Tom", "IND", "AR", "", "RF", "M", 59, 30, true, "");
+N27("Jordan Thompson", "ENG", "AR", "", "RF", "M", 64, 50, true, "");
+N27("Madhav Singh Pathania", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Sairaj Patil", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Divansh Rawat", "IND", "BOWL", "", "RF", "L", 64, 50, true, "");
+N27("Ganesh Suthar", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Jitender Rana", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Lalit Yadav", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Manit Jasrotia", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Parush Mandal", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Dheeraj Kumar", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("S Sooraj Varma", "IND", "BAT", "", "", "T", 59, 30, true, "");
+N27("Shubham Khajuria", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Sumeir Zaveri", "IND", "BAT", "", "RM", "T", 59, 30, true, "");
+N27("Yash Bhatia", "IND", "BAT", "", "OS", "T", 59, 30, true, "");
+N27("Atit Sheth", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Chiragvir Dhindsa", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Hrithik Shokeen", "IND", "AR", "", "OS", "M", 61, 30, true, "13 IPL matches");
+N27("Tanush Kotian", "IND", "AR", "", "OS", "M", 59, 30, true, "1 IPL matches");
+N27("Yuvraj Chaudhary", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Ajay Yadav", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Gideon Peters", "SA", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Harsh Tanna", "IND", "BOWL", "", "LF", "L", 59, 30, true, "");
+N27("Irfan Umair", "IND", "BOWL", "", "LF", "L", 59, 30, true, "");
+N27("Sayed Irfan Aftab", "IND", "BOWL", "", "RF", "L", 59, 30, true, "");
+N27("Sunil Kumar", "IND", "BOWL", "", "LF", "L", 59, 30, true, "");
+N27("Divyansh Joshi", "IND", "AR", "", "RF", "M", 59, 30, true, "");
+N27("Kartik Siddhu", "IND", "AR", "", "LS", "M", 59, 30, true, "");
+N27("R Rajkumar", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Rajandeep Singh", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Sammar Gajjar", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Shubhang Hegde", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Vanshaj Sharma", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Yash Dabas", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Amshi de Silva", "USA", "AR", "", "RF", "M", 62, 40, false, "");
+N27("Aryan Pandey", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Ashwanth Valthapa", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Harsh Tyagi", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Luckyraj Vaghela", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Mopada Ravikiran", "IND", "AR", "", "LS", "M", 59, 30, true, "");
+N27("Rohit Kumar", "IND", "AR", "", "RF", "M", 59, 30, true, "");
+N27("Yash Rathod", "IND", "AR", "", "LS", "M", 59, 30, true, "");
+N27("Ankit Dabas", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Irfan ul-Haq", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Jitender Pal", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Jonty Sidhu", "IND", "AR", "", "OS", "M", 59, 30, true, "");
+N27("Pavan Shankar", "IND", "AR", "", "LS", "M", 59, 30, true, "");
+N27("Rohan Rana", "IND", "AR", "", "RM", "M", 59, 30, true, "");
+N27("Siddhant Bansal", "IND", "AR", "", "SLA", "M", 59, 30, true, "");
+N27("Sumit Sharma", "IND", "AR", "", "RF", "M", 59, 30, true, "");
+
 /* ---------------- Derived fields ---------------- */
 const SPIN_TYPES = new Set(['OS', 'LS', 'SLA', 'LWS']);
 function batRating(p) { return p.bat * 0.66 + p.pow * 0.34; } // run-making + consistency first, strike rate second
@@ -399,7 +634,7 @@ function formulaOvr(p) {
 const PLAYERS = RAW.map((p0, i) => {
   const p = { ...p0 };
   let ovr = formulaOvr(p);
-  const fix = OVR_FIX[p.name];
+  const fix = OVR_FIX[p.name] || p0.fix;
   if (fix) {
     // move the player's main skills too, so match performance agrees with the OVR
     const dl = (fix - ovr) / (p.role === 'AR' ? 0.7 : 1);
@@ -431,8 +666,12 @@ const SET_CATS = [
   { cat: 'PACE', code: 'FA', label: 'Fast Bowlers' },
   { cat: 'SPIN', code: 'SP', label: 'Spinners' },
 ];
-const SETS = [];
-(() => {
+// Builds auction sets for a pool of players the way the IPL does: marquee sets first (pass the marquee
+// names, or none), then rounds of capped batters, all-rounders, keepers, fast bowlers and spinners,
+// then the same for uncapped players. Each set gets one base price from the strength of its players.
+// Returns the sets in auction order, each player's set code and base price; it doesn't change players.
+function makeSets(players, marqueeNames = []) {
+  const sets = [], setOf = {}, base = {};
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const chunk = (arr, n) => {
     const out = [];
@@ -442,23 +681,30 @@ const SETS = [];
   };
   const cappedBase = o => o >= 85 ? 200 : o >= 81 ? 150 : o >= 77 ? 100 : o >= 73 ? 75 : 50;
   const median = ps => ps.map(p => p.ovr).sort((a, b) => a - b)[Math.floor(ps.length / 2)];
-  const assign = (players, code, name, cat, unc, base) => {
-    SETS.push({ code, name, cat, unc, base, n: players.length });
-    players.forEach(p => { p.set = code; p.base = base; });
+  const assign = (ps, code, name, cat, unc, b) => {
+    sets.push({ code, name, cat, unc, base: b, n: ps.length });
+    ps.forEach(p => { setOf[p.id] = code; base[p.id] = b; });
   };
-  const marquee = shuffle(MARQUEE.map(n => PLAYERS.find(p => p.name === n)).filter(Boolean));
+  const marquee = shuffle(marqueeNames.map(n => players.find(p => p.name === n)).filter(Boolean));
   const mset = new Set(marquee.map(p => p.id));
-  const half = Math.ceil(marquee.length / 2);
-  assign(marquee.slice(0, half), 'M1', 'Marquee Set 1', 'M', false, 200);
-  assign(marquee.slice(half), 'M2', 'Marquee Set 2', 'M', false, 200);
-  const split = unc => SET_CATS.map(c => chunk(PLAYERS.filter(p => !mset.has(p.id) && p.unc === unc && p.cat === c.cat).sort((a, b) => b.ovr - a.ovr), unc ? 10 : 8));
+  if (marquee.length) {
+    const half = Math.ceil(marquee.length / 2);
+    assign(marquee.slice(0, half), 'M1', 'Marquee Set 1', 'M', false, 200);
+    if (marquee.length > half) assign(marquee.slice(half), 'M2', 'Marquee Set 2', 'M', false, 200);
+  }
+  const split = unc => SET_CATS.map(c => chunk(players.filter(p => !mset.has(p.id) && p.unc === unc && p.cat === c.cat).sort((a, b) => b.ovr - a.ovr), unc ? 10 : 8));
   const capped = split(false), uncapped = split(true);
-  const rounds = Math.max(...capped.concat(uncapped).map(c => c.length));
+  const rounds = Math.max(0, ...capped.concat(uncapped).map(c => c.length));
   for (let r = 0; r < rounds; r++) {
     SET_CATS.forEach((c, i) => { const ps = capped[i][r]; if (ps) assign(ps, c.code + (r + 1), `${c.label} ${r + 1}`, c.cat, false, cappedBase(median(ps))); });
     SET_CATS.forEach((c, i) => { const ps = uncapped[i][r]; if (ps) assign(ps, 'U' + c.code + (r + 1), `Uncapped ${c.label} ${r + 1}`, c.cat, true, median(ps) >= 72 ? 40 : 30); });
   }
-})();
+  return { sets, setOf, base };
+}
+// the fantasy mega auction: every player except those added only for Real IPL mode
+const FANTASY_SETS = makeSets(PLAYERS.filter(p => !p.realOnly), MARQUEE);
+const SETS = FANTASY_SETS.sets;
+for (const p of PLAYERS) if (FANTASY_SETS.setOf[p.id]) { p.set = FANTASY_SETS.setOf[p.id]; p.base = FANTASY_SETS.base[p.id]; }
 
 
 /* ---------------- The real IPL, for Real IPL mode (money in lakhs) ----------------
@@ -487,7 +733,11 @@ const REAL = {
       GT: { purse: 875, retained: ["Shubman Gill","Sai Sudharsan","Jos Buttler","Kagiso Rabada","Rashid Khan","Mohammed Siraj","Prasidh Krishna","Jason Holder","Glenn Phillips","Washington Sundar","Rahul Tewatia","Sai Kishore","Tom Banton","Kumar Kushagra","Anuj Rawat","Arshad Khan","Manav Suthar","Gurnoor Brar","Nishant Sindhu","Ashok Sharma","Jayant Yadav","Harshal Patel"], released: ["Shahrukh Khan","Ishant Sharma","Luke Wood","Prithvi Raj Yarra"] },
       LSG: { purse: 4745, retained: ["Nicholas Pooran","Mitchell Marsh","Aiden Markram","Josh Inglis","Ayush Badoni","Abdul Samad","Mayank Yadav","Digvesh Rathi","Prince Yadav","Mohsin Khan","Shahbaz Ahmed","Arjun Tendulkar","Arshin Kulkarni","Akash Singh","Akshat Raghuwanshi","Mukul Choudhary","Kuldeep Yadav","Sam Curran"], released: ["Matthew Breetzke","Avesh Khan","Wanindu Hasaranga","Anrich Nortje","Himmat Singh","Naman Tiwari"] },
     },
+    // the official auction list (iplt20.com, 3 Dec 2026): sets in auction order, and [player, set, base price] for all 282
+    auction: { sets: [{"code":"BA1","name":"Capped Batters 1","cat":"BAT","unc":false,"base":200,"n":7},{"code":"AL1","name":"Capped All-rounders 1","cat":"AR","unc":false,"base":200,"n":8},{"code":"WK1","name":"Capped Wicketkeepers 1","cat":"WK","unc":false,"base":75,"n":4},{"code":"FA1","name":"Capped Fast Bowlers 1","cat":"PACE","unc":false,"base":200,"n":8},{"code":"SP1","name":"Capped Spinners 1","cat":"SPIN","unc":false,"base":200,"n":4},{"code":"UBA1","name":"Uncapped Batters 1","cat":"BAT","unc":true,"base":30,"n":8},{"code":"UAL1","name":"Uncapped All-rounders 1","cat":"AR","unc":true,"base":30,"n":8},{"code":"UWK1","name":"Uncapped Wicketkeepers 1","cat":"WK","unc":true,"base":30,"n":8},{"code":"UFA1","name":"Uncapped Fast Bowlers 1","cat":"PACE","unc":true,"base":30,"n":8},{"code":"USP1","name":"Uncapped Spinners 1","cat":"SPIN","unc":true,"base":30,"n":8},{"code":"AL2","name":"Capped All-rounders 2","cat":"AR","unc":false,"base":200,"n":8},{"code":"FA2","name":"Capped Fast Bowlers 2","cat":"PACE","unc":false,"base":75,"n":8},{"code":"UBA2","name":"Uncapped Batters 2","cat":"BAT","unc":true,"base":30,"n":8},{"code":"UAL2","name":"Uncapped All-rounders 2","cat":"AR","unc":true,"base":30,"n":8},{"code":"UWK2","name":"Uncapped Wicketkeepers 2","cat":"WK","unc":true,"base":30,"n":8},{"code":"UFA2","name":"Uncapped Fast Bowlers 2","cat":"PACE","unc":true,"base":30,"n":8},{"code":"USP2","name":"Uncapped Spinners 2","cat":"SPIN","unc":true,"base":30,"n":8},{"code":"AL3","name":"Capped All-rounders 3","cat":"AR","unc":false,"base":150,"n":6},{"code":"FA3","name":"Capped Fast Bowlers 3","cat":"PACE","unc":false,"base":200,"n":8},{"code":"UBA3","name":"Uncapped Batters 3","cat":"BAT","unc":true,"base":30,"n":8},{"code":"UAL3","name":"Uncapped All-rounders 3","cat":"AR","unc":true,"base":30,"n":8},{"code":"UWK3","name":"Uncapped Wicketkeepers 3","cat":"WK","unc":true,"base":30,"n":8},{"code":"UFA3","name":"Uncapped Fast Bowlers 3","cat":"PACE","unc":true,"base":30,"n":8},{"code":"USP3","name":"Uncapped Spinners 3","cat":"SPIN","unc":true,"base":30,"n":8},{"code":"AL4","name":"Capped All-rounders 4","cat":"AR","unc":false,"base":75,"n":5},{"code":"FA4","name":"Capped Fast Bowlers 4","cat":"PACE","unc":false,"base":100,"n":5},{"code":"UBA4","name":"Uncapped Batters 4","cat":"BAT","unc":true,"base":30,"n":8},{"code":"UAL4","name":"Uncapped All-rounders 4","cat":"AR","unc":true,"base":30,"n":8},{"code":"UFA4","name":"Uncapped Fast Bowlers 4","cat":"PACE","unc":true,"base":30,"n":8},{"code":"FA5","name":"Capped Fast Bowlers 5","cat":"PACE","unc":false,"base":150,"n":5},{"code":"UBA5","name":"Uncapped Batters 5","cat":"BAT","unc":true,"base":30,"n":5},{"code":"UAL5","name":"Uncapped All-rounders 5","cat":"AR","unc":true,"base":30,"n":8},{"code":"UFA5","name":"Uncapped Fast Bowlers 5","cat":"PACE","unc":true,"base":30,"n":6},{"code":"UBA6","name":"Uncapped Batters 6","cat":"BAT","unc":true,"base":30,"n":5},{"code":"UAL6","name":"Uncapped All-rounders 6","cat":"AR","unc":true,"base":30,"n":8},{"code":"UFA6","name":"Uncapped Fast Bowlers 6","cat":"PACE","unc":true,"base":30,"n":6},{"code":"UAL7","name":"Uncapped All-rounders 7","cat":"AR","unc":true,"base":30,"n":8},{"code":"UAL8","name":"Uncapped All-rounders 8","cat":"AR","unc":true,"base":30,"n":8},{"code":"UAL9","name":"Uncapped All-rounders 9","cat":"AR","unc":true,"base":30,"n":8}],
+      players: [["Bevon Jacobs","BA1",200],["Daryl Mitchell","BA1",200],["Jake Fraser-McGurk","BA1",200],["Karun Nair","BA1",75],["Pathum Nissanka","BA1",75],["Shimron Hetmyer","BA1",200],["Sineth Jayawardena","BA1",75],["Ben Stokes","AL1",200],["Deepak Hooda","AL1",75],["Dian Forrester","AL1",75],["Duan Jansen","AL1",100],["Nathan Smith","AL1",100],["Rachin Ravindra","AL1",200],["Shamar Springer","AL1",75],["Wanindu Hasaranga","AL1",200],["Connor Esterhuizen","WK1",75],["Kusal Mendis","WK1",100],["Rahul Tripathi","WK1",75],["Shai Hope","WK1",200],["Akash Deep","FA1",100],["Anrich Nortje","FA1",200],["Avesh Khan","FA1",200],["Deepak Chahar","FA1",200],["Jaydev Unadkat","FA1",100],["Matheesha Pathirana","FA1",200],["Trent Boult","FA1",200],["Tushar Deshpande","FA1",100],["Allah Ghazanfar","SP1",150],["Arab Gul","SP1",75],["Maheesh Theekshana","SP1",100],["Mujeeb Ur Rahman","SP1",200],["Himmat Singh","UBA1",30],["Mahipal Lomror","UBA1",40],["Nitish Rana","UBA1",50],["Pukhraj Mann","UBA1",30],["Sahil Parakh","UBA1",30],["Shahrukh Khan","UBA1",30],["Uday Saharan","UBA1",30],["Yash Dhull","UBA1",30],["Khilan Patel","UAL1",30],["Krish Bhagat","UAL1",30],["M Hemanth Reddy","UAL1",30],["Manvanth Kumar","UAL1",30],["Nehal Wadhera","UAL1",30],["Prashant Veer","UAL1",30],["Sukhdeep Singh Bajwa","UAL1",30],["Vikalp Tiwari","UAL1",30],["Abishek Porel","UWK1",40],["Bipin Saurabh","UWK1",30],["Mohammed Azharuddeen","UWK1",30],["Ravi Singh","UWK1",30],["SDNV Prasad","UWK1",30],["Siddharth Joon","UWK1",30],["Tejasvi Singh","UWK1",30],["Yash Dalal","UWK1",30],["Abhilash Shetty","UFA1",30],["Mohammad Izhar","UFA1",30],["Money Grewal","UFA1",30],["Naman Tiwari","UFA1",30],["Onkar Tarmale","UFA1",30],["Pratyush Kumar","UFA1",30],["Raj Limbani","UFA1",30],["Satyanarayana Raju","UFA1",30],["Badal Rawat","USP1",30],["Bailapudi Yeswanth","USP1",30],["Gurdeep Singh Sodhi","USP1",30],["Kartik Chadha","USP1",30],["Kumar Kartikeya","USP1",30],["Mayank Markande","USP1",30],["Satvik Deswal","USP1",30],["Shivam Shukla","USP1",30],["Dan Lawrence","AL2",200],["James Coles","AL2",75],["Keemo Paul","AL2",150],["Michael Bracewell","AL2",200],["Nikhil Chaudhary","AL2",100],["Tom Curran","AL2",200],["Wiaan Mulder","AL2",200],["Will Sutherland","AL2",75],["Kuldeep Sen","FA2",75],["Mahli Beardman","FA2",200],["Riley Meredith","FA2",150],["Shamar Joseph","FA2",75],["Shivam Mavi","FA2",75],["Sonny Baker","FA2",200],["Spencer Johnson","FA2",200],["Umran Malik","FA2",75],["Aaryavir Sehwag","UBA2",30],["Abhinav Manohar","UBA2",30],["Ashwin Hebbar","UBA2",30],["Atharva Taide","UBA2",30],["Balasubramaniam Sachin","UBA2",30],["Kodimela Himateja","UBA2",30],["Shikhar Mohan","UBA2",30],["Vihaan Malhotra","UBA2",30],["Emanjot Singh Chahal","UAL2",30],["Karan Lal","UAL2",30],["Mangesh Yadav","UAL2",30],["Md Kounain Quraishi","UAL2",30],["Nachiket Bhute","UAL2",30],["Samant Jakhar","UAL2",30],["Sanvir Singh","UAL2",30],["Yudhvir Singh Charak","UAL2",30],["Andries Gous","UWK2",50],["Aryan Juyal","UWK2",30],["Harvansh Pangalia","UWK2",30],["Harvik Desai","UWK2",30],["Kunal Chandela","UWK2",30],["Kunal Singh Rathore","UWK2",30],["Robin Minz","UWK2",30],["Ruchit Ahir","UWK2",30],["Chetan Sakariya","UFA2",30],["Harsh Raj","UFA2",30],["Ishant Sharma","UFA2",50],["M Nidheesh","UFA2",30],["Rishabh Rajput","UFA2",30],["Safvan Patel","UFA2",30],["Simarjeet Singh","UFA2",30],["Vivek Shelar","UFA2",30],["Amit Kumar","USP2",30],["Jhathavedh Subramanyan","USP2",30],["Karthik B Nair","USP2",30],["Mohit Rathee","USP2",30],["Rahul Bhutra","USP2",30],["Rohan Bhutra","USP2",30],["Vignesh Puthur","USP2",30],["Vishal Nishad","USP2",30],["Daniel Sams","AL3",150],["David Wiese","AL3",150],["Matthew Forde","AL3",125],["Mohammad Nabi","AL3",100],["Nqobani Mokoena","AL3",75],["Roston Chase","AL3",75],["Adam Milne","FA3",200],["Blessing Muzarabani","FA3",75],["Dilshan Madushanka","FA3",75],["Fazalhaq Farooqi","FA3",200],["Gerald Coetzee","FA3",200],["Ottneil Baartman","FA3",100],["Umesh Yadav","FA3",100],["Will O'Rourke","FA3",200],["Ajay Mandal","UBA3",30],["Aman Mokhade","UBA3",30],["Ankit Kumar","UBA3",30],["Anmolpreet Singh","UBA3",30],["Jay Jain","UBA3",30],["Manan Vohra","UBA3",30],["Paul Walter","UBA3",50],["Rahul Kumar","UBA3",30],["Arjun Rajput","UAL3",30],["Ayush Vartak","UAL3",30],["Deepesh Devendran","UAL3",30],["Kartik Yadav","UAL3",30],["Mohit Ulva","UAL3",30],["R S Ambrish","UAL3",30],["Tripuresh Singh","UAL3",30],["Varun Bisht","UAL3",30],["Abhishek Pathak","UWK3",30],["Aditya Raval","UWK3",30],["Ashish Siwach","UWK3",30],["Athish SR","UWK3",30],["Dinesh Bana","UWK3",30],["Hardik Tamore","UWK3",30],["Rituraj Sharma","UWK3",30],["Tushar Raheja","UWK3",30],["Jakeem Pollard","UFA3",40],["KM Asif","UFA3",30],["Kuldip Yadav","UFA3",30],["Navpreet Singh","UFA3",30],["Pranav Ragavendra","UFA3",30],["Sahil Bhaskar","UFA3",30],["Sayan Ghosh","UFA3",30],["Tom Balkin","UFA3",30],["Aniket Rahal","USP3",30],["Jassinder Singh","USP3",30],["Jikku Bright","USP3",30],["Jishan Adil","USP3",30],["Khairullah Nikmal","USP3",30],["Mayur Patel","USP3",30],["Ramesh Kumar","USP3",30],["Tejpreet Singh","USP3",30],["Chris Green","AL4",75],["Dunith Wellalage","AL4",100],["Eathan Bosch","AL4",75],["Jason Smith","AL4",75],["Zak Foulkes","AL4",100],["Billy Stanlake","FA4",125],["Dushmantha Chameera","FA4",100],["Kwena Maphaka","FA4",75],["Lizaad Williams","FA4",75],["Matthew Fisher","FA4",100],["Aarya Desai","UBA4",30],["Adarsh Singh","UBA4",30],["Danish Malewar","UBA4",30],["Parth Choudhary","UBA4",30],["Rohan Kunnummal","UBA4",30],["Sachin Yadav","UBA4",30],["Salman Nizar","UBA4",30],["Yajas Sharma","UBA4",30],["Aman Bhadoriya","UAL4",30],["Arjun Azad","UAL4",30],["Aryaman Singh","UAL4",30],["Maxwell Swaminathan","UAL4",30],["Pugazhendi Akash","UAL4",30],["Ritik Tada","UAL4",30],["Sunny Sandhu","UAL4",30],["Yash Kadam","UAL4",30],["Anshuman Hooda","UFA4",30],["Arbind Rai","UFA4",30],["Atif Mushtaq","UFA4",30],["Ishant Bhardwaj","UFA4",30],["JJ Basson","UFA4",30],["Rakshan Readdi","UFA4",30],["Vidwath Kaverappa","UFA4",30],["Vijay Kumar","UFA4",30],["Blair Tickner","FA5",100],["Jayden Seales","FA5",150],["Matthew Potts","FA5",75],["Reece Topley","FA5",75],["Richard Gleeson","FA5",150],["Anirudh Singh","UBA5",30],["Anmol Sharma","UBA5",30],["Matthew de Villiers","UBA5",30],["Musaif Ajaz","UBA5",30],["Rahul Raj Namala","UBA5",30],["Atharva Ankolekar","UAL5",30],["Daksh Kamra","UAL5",30],["Dev Lakra","UAL5",30],["Eden Apple Tom","UAL5",30],["Jordan Thompson","UAL5",50],["Madhav Singh Pathania","UAL5",30],["Sairaj Patil","UAL5",30],["Swapnil Singh","UAL5",30],["Divansh Rawat","UFA5",50],["Ganesh Suthar","UFA5",30],["Jitender Rana","UFA5",30],["Lalit Yadav","UFA5",30],["Manit Jasrotia","UFA5",30],["Parush Mandal","UFA5",30],["Dheeraj Kumar","UBA6",30],["S Sooraj Varma","UBA6",30],["Shubham Khajuria","UBA6",30],["Sumeir Zaveri","UBA6",30],["Yash Bhatia","UBA6",30],["Aman Khan","UAL6",30],["Atit Sheth","UAL6",30],["Chiragvir Dhindsa","UAL6",30],["Hrithik Shokeen","UAL6",30],["Mayank Rawat","UAL6",30],["Pravin Dubey","UAL6",30],["Tanush Kotian","UAL6",30],["Yuvraj Chaudhary","UAL6",30],["Ajay Yadav","UFA6",30],["Gideon Peters","UFA6",30],["Harsh Tanna","UFA6",30],["Irfan Umair","UFA6",30],["Sayed Irfan Aftab","UFA6",30],["Sunil Kumar","UFA6",30],["Divyansh Joshi","UAL7",30],["Kartik Siddhu","UAL7",30],["R Rajkumar","UAL7",30],["Rajandeep Singh","UAL7",30],["Sammar Gajjar","UAL7",30],["Shubhang Hegde","UAL7",30],["Vanshaj Sharma","UAL7",30],["Yash Dabas","UAL7",30],["Amshi de Silva","UAL8",40],["Aryan Pandey","UAL8",30],["Ashwanth Valthapa","UAL8",30],["Harsh Tyagi","UAL8",30],["Luckyraj Vaghela","UAL8",30],["Mopada Ravikiran","UAL8",30],["Rohit Kumar","UAL8",30],["Yash Rathod","UAL8",30],["Ankit Dabas","UAL9",30],["Irfan ul-Haq","UAL9",30],["Jitender Pal","UAL9",30],["Jonty Sidhu","UAL9",30],["Pavan Shankar","UAL9",30],["Rohan Rana","UAL9",30],["Siddhant Bansal","UAL9",30],["Sumit Sharma","UAL9",30]],
+    },
   },
 };
 
-if (typeof module !== 'undefined') module.exports = { REAL, TEAMS, PLAYERS, SETS, COUNTRY, BOWL_TYPE, TAG_INFO, SPIN_TYPES };
+if (typeof module !== 'undefined') module.exports = { REAL, TEAMS, PLAYERS, SETS, makeSets, COUNTRY, BOWL_TYPE, TAG_INFO, SPIN_TYPES };

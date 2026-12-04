@@ -45,6 +45,8 @@ const Auction = (() => {
   //                  (rtmC / rtmU count retentions too: at most 5 capped and 2 uncapped in all)
   //   pool:  [players] up for auction        prev: { [playerId]: teamId } last season's team, for RTM
   //   kind:  'mega' | 'mini'                 ovsFeeCap: lakh, the most an overseas player earns in a mini-auction
+  //   sets:  [{ code, name, … }] in auction order, setOf: { [playerId]: code }, base: { [playerId]: lakh }
+  //          (this auction's sets and base prices; by default the fantasy sets and each player's base)
   function init(userId, hooks, opts = {}) {
     S.userId = userId; S.hooks = hooks || {};
     S.teams = {}; S.order = [];
@@ -56,6 +58,7 @@ const Auction = (() => {
       S.order.push(t.id);
     }
     S.kind = opts.kind || 'mega'; S.prev = opts.prev || null; S.ovsFeeCap = opts.ovsFeeCap || null;
+    S.sets = opts.sets || D.SETS; S.setOf = opts.setOf || null; S.base = opts.base || null;
     S.autopilot = false; S.simAll = false; S.simSet = null; S.skipSet = null; S.skipAll = false; S.lot = null; S.paused = false; S.lots = buildLots(opts.pool); S.idx = 0; S.unsold = []; S.sales = []; S.record = null; S.done = false; S.phase = 'main';
     for (const id of S.order) if (!S.teams[id].user) S.teams[id].mood = makeMood(S.teams[id]);
   }
@@ -64,11 +67,13 @@ const Auction = (() => {
   function chunk(a, n) { const r = []; for (let i = 0; i < a.length; i += n) r.push(a.slice(i, i + n)); return r; }
 
   // IPL-style: sets in auction order, players drawn at random inside each set
-  function buildLots(pool = D.PLAYERS) {
-    const lots = [];
-    for (const st of D.SETS) shuffle(pool.filter(p => p.set === st.code)).forEach(p => lots.push({ p, set: st.name }));
+  function buildLots(pool = D.PLAYERS.filter(p => !p.realOnly)) {
+    const lots = [], sets = S.sets || D.SETS, setOf = p => S.setOf ? S.setOf[p.id] : p.set;
+    for (const st of sets) shuffle(pool.filter(p => setOf(p) === st.code)).forEach(p => lots.push({ p, set: st.name }));
     return lots;
   }
+  // a player's base price in this auction (real auctions have their own; the fantasy one uses the player's)
+  const baseOf = p => S.base && S.base[p.id] != null ? S.base[p.id] : p.base;
   // the team a player played for last season (his RTM team); in the fantasy auction, his 2026 team
   const prevOf = p => S.prev ? S.prev[p.id] || null : p.prev;
 
@@ -139,11 +144,11 @@ const Auction = (() => {
     const mini = S.kind === 'mini';
     const ref = (mini ? 160 : 545) * (1 - 0.55 * progress);
     v *= Math.max(0.75, Math.min(mini ? 4 : 2.2, Math.pow(perSlot / ref, 0.65)));
-    if (S.phase === 'accel' && size < MIN_SQUAD) v = Math.max(v, p.base * 1.3);
+    if (S.phase === 'accel' && size < MIN_SQUAD) v = Math.max(v, baseOf(p) * 1.3);
     // keep enough for the rest of the squad: ~₹1 Cr per empty slot below 18 (₹45 L once 15 are in)
     const left = Math.max(0, MIN_SQUAD - size - 1);
     const reserve = left * (size >= 15 ? 45 : 100);
-    v = Math.min(v, softCap(T, p), hardCap(T), Math.max(p.base, T.purse - reserve));
+    v = Math.min(v, softCap(T, p), hardCap(T), Math.max(baseOf(p), T.purse - reserve));
     return Math.floor(v);
   }
   function softCap(T, p) {
@@ -191,7 +196,7 @@ const Auction = (() => {
   const log = (txt, cls) => emit('onLog', txt, cls || '');
 
   /* ---------------- Lot ---------------- */
-  function nextAmount(lot) { return lot.bidder ? lot.bid + inc(lot.bid) : lot.p.base; }
+  function nextAmount(lot) { return lot.bidder ? lot.bid + inc(lot.bid) : baseOf(lot.p); }
 
   function aiCandidates(lot, amt) {
     const out = [];
@@ -261,13 +266,13 @@ const Auction = (() => {
     const chosen = new Set(), passive = [];
     for (const id of Object.keys(lot.vals)) {
       const T = S.teams[id], v = lot.vals[id];
-      if (v < p.base) continue;
+      if (v < baseOf(p)) continue;
       if (S.phase === 'accel' && T.squad.length < MIN_SQUAD) { chosen.add(id); continue; }
       if (T.user) { chosen.add(id); continue; } // the user's manager already decided in managerValue()
       const need = needMult(T, p);
       const slots = Math.max(1, 22 - T.squad.length);
-      const purseF = Math.max(0.1, Math.min(1.15, (T.purse / slots) / Math.max(p.base, 60) / 1.6));
-      const keen = Math.min(1.6, v / p.base) / 1.6;
+      const purseF = Math.max(0.1, Math.min(1.15, (T.purse / slots) / Math.max(baseOf(p), 60) / 1.6));
+      const keen = Math.min(1.6, v / baseOf(p)) / 1.6;
       let pr = (0.05 + 0.42 * Math.pow(q, 1.5) + 0.18 * keen) * Math.min(1.15, need) * purseF * T.t.persona.agg;
       pr = Math.max(0, Math.min(0.62, pr + (rand() - 0.5) * 0.12));
       if (lot.quiet) pr *= 0.3; // a quiet room: most clubs sit on their hands
@@ -276,7 +281,7 @@ const Auction = (() => {
     lot.late = null;
     if (passive.length && rand() < 0.24) {
       const id = passive[Math.floor(rand() * passive.length)];
-      lot.late = { id, after: Math.max(p.base, Math.floor(lot.vals[id] * (0.45 + 0.35 * rand()))) };
+      lot.late = { id, after: Math.max(baseOf(p), Math.floor(lot.vals[id] * (0.45 + 0.35 * rand()))) };
     }
     for (const id of Object.keys(lot.vals)) if (!chosen.has(id) && !(lot.late && lot.late.id === id)) lot.vals[id] = 0;
   }
@@ -421,11 +426,11 @@ const Auction = (() => {
     const mustFill = size < MIN_SQUAD && progress > 0.85; // late on, reach 18 with real buys rather than top-ups
     const target = Math.min(22, MIN_SQUAD + Math.floor(Math.max(0, free) / 250)); // a bench place per ₹2.5 Cr to spare
     const ovsBench = p.ovs && sq.filter(x => x.ovs).length >= 5; // a 6th overseas player would hardly ever play
-    if (size >= target || same >= BENCH[p.cat] || ovsBench) return mustFill && !ovsBench ? p.base : 0;
+    if (size >= target || same >= BENCH[p.cat] || ovsBench) return mustFill && !ovsBench ? baseOf(p) : 0;
     if (openXI > 0 && (progress < 0.7 || size + openXI >= MIN_SQUAD)) return 0; // the XI comes first
     const perBench = Math.max(0, free) / Math.max(1, target - size);
-    const useful = p.ovr >= 72 ? Math.min(baseValue(p) * 1.1, perBench) : p.base;
-    return Math.max(0, Math.min(hardCap(T), Math.max(0, free), Math.max(p.base, useful)));
+    const useful = p.ovr >= 72 ? Math.min(baseValue(p) * 1.1, perBench) : baseOf(p);
+    return Math.max(0, Math.min(hardCap(T), Math.max(0, free), Math.max(baseOf(p), useful)));
   }
   // a sim started in the middle of a lot: the user's AI manager gets a say on this player too
   function joinUser() {
@@ -453,7 +458,7 @@ const Auction = (() => {
     pickInterest(lot);
     emit('onLot', lot);
     if (lot.quiet && !isInstant()) log(`🤫 The room has gone quiet for ${p.name}. Doubts over form and fitness?`, 'announce');
-    if (!isInstant()) log(`🎙️ Next up: ${p.name} (${p.role}) — base ${fmt(p.base)}`, 'announce');
+    if (!isInstant()) log(`🎙️ Next up: ${p.name} (${p.role}) — base ${fmt(baseOf(p))}`, 'announce');
     if (userIn(lot)) await wait(Math.max(1500 / S.speed, S.hammer * 0.8), false, true, 'intro');
     else await wait(1500);
 
@@ -488,7 +493,7 @@ const Auction = (() => {
         if (!isInstant()) {
           const call = ['Going once…', 'Going twice…', 'Going thrice…'][lot.going - 1];
           if (lot.bidder) log(`🔨 ${call} ${fmt(lot.bid)} to ${S.teams[lot.bidder].t.short}`, 'going');
-          else log(lot.going === 1 ? `🔨 ${fmt(p.base)}… any takers?` : `🔨 ${call}`, 'going');
+          else log(lot.going === 1 ? `🔨 ${fmt(baseOf(p))}… any takers?` : `🔨 ${call}`, 'going');
         }
         emit('onGoing', lot);
       }
@@ -627,12 +632,12 @@ const Auction = (() => {
         // if the purse can't cover any base price, the cheapest player joins for whatever is left
         const fitScore = p => p.ovr + (needMult(T, p) >= 1 ? 5 : 0);
         cands.sort((x, y) => fitScore(y) - fitScore(x));
-        let p = cands.find(p => p.base <= budget), price;
-        if (p) price = p.base;
-        else { p = cands.slice().sort((a, b) => a.base - b.base || b.ovr - a.ovr)[0]; price = Math.max(0, Math.min(p.base, Math.floor(T.purse / left))); }
+        let p = cands.find(p => baseOf(p) <= budget), price;
+        if (p) price = baseOf(p);
+        else { p = cands.slice().sort((a, b) => baseOf(a) - baseOf(b) || b.ovr - a.ovr)[0]; price = Math.max(0, Math.min(baseOf(p), Math.floor(T.purse / left))); }
         S.unsold.splice(S.unsold.indexOf(p), 1);
         finalize(T, p, price, 'fill', 'Squad top-up');
-        log(`📋 ${T.t.short} complete their squad: ${p.name} for ${fmt(price)}${price < p.base ? ' (purse exhausted)' : ''}`, 'fill');
+        log(`📋 ${T.t.short} complete their squad: ${p.name} for ${fmt(price)}${price < baseOf(p) ? ' (purse exhausted)' : ''}`, 'fill');
       }
     }
     S.done = true;
@@ -712,7 +717,7 @@ const Auction = (() => {
   }
 
   return {
-    S, init, run, snapshot, restore, prevOf, buildLots, userBid, userBidTo, userCanBid, passLot, simLot, simSetNow, simAllNow, skipSetNow, finishNow, stopSim, setPaused,
+    S, init, run, snapshot, restore, prevOf, buildLots, baseOf, userBid, userBidTo, userCanBid, passLot, simLot, simSetNow, simAllNow, skipSetNow, finishNow, stopSim, setPaused,
     fmt, inc, ladder, ladderDown, hardCap, canRTM, ovsCount, valuation, canHold, wake, baseValue, taste, bestXI, slotVals,
     setSimDelay: v => { S.simDelay = v; },
     setSpeed: v => { S.speed = v; }, setHammer: v => { S.hammer = v; }, timeLeft, consts: { PURSE, MAX_SQUAD, MIN_SQUAD, MAX_OVS, RTM_CARDS },
