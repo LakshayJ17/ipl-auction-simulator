@@ -65,7 +65,7 @@ When a new version is released, it downloads in the background and loads the nex
 - Monte-Carlo season simulations power the forecast.
 - An installable web app: a service worker keeps a full copy of the game for offline play and swaps in updates as one complete set, so the files never mix versions.
 - Progress is saved in the browser's local storage. The save keeps shared objects shared, so a restored game plays out exactly like one that was never interrupted, and a full season fits in under 1 MB.
-- Hosted as a static site on Vercel with a strict Content Security Policy.
+- Hosted as a static site on Vercel with a strict Content Security Policy. The hosted site counts visits with Vercel Web Analytics, which is anonymous and uses no cookies.
 
 ## Project structure
 | File | What it does |

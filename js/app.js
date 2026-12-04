@@ -1934,6 +1934,15 @@ function openXIModal() {
   };
 }
 
+// Anonymous visit counts (Vercel Web Analytics: no cookies, nothing personal), only on the hosted site,
+// so copies opened from a file or on localhost make no requests. The script and its reports are
+// same-origin, which the Content Security Policy already allows.
+if (/\.vercel\.app$/.test(location.hostname)) {
+  const va = document.createElement('script');
+  va.defer = true; va.src = '/_vercel/insights/script.js';
+  document.head.appendChild(va);
+}
+
 // Offline support (see sw.js). Not used when the game is opened as a file or on
 // localhost, so local edits always show up straight away.
 if ('serviceWorker' in navigator && window.isSecureContext && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
