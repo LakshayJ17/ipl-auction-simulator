@@ -6,7 +6,7 @@ Two ways to play:
 - **Real IPL:** start from every club's actual 2027 retentions and purse, bid in the 2027 mini-auction, then follow the IPL calendar: a mega auction with retentions in 2028, mini-auctions in 2029 and 2030, and so on.
 - **Fantasy mega auction:** no retentions. All 262 players go into one auction with ₹120 Cr each.
 
-**[Play it live](https://auction-ochre-xi.vercel.app)**. After your first visit it works offline, your progress is saved as you play, and you can install it on your phone or computer like an app. Or download the repo and open `index.html`: no server needed.
+**[Play it live](https://ipl-auction-hq.vercel.app)**. After your first visit it works offline, your progress is saved as you play, and you can install it on your phone or computer like an app. Or download the repo and open `index.html`: no server needed.
 
 ## Features
 
@@ -89,7 +89,7 @@ When a new version is released, it downloads in the background and loads the nex
 Player ratings live in `js/data.js`. Edit a player's `bat`, `pow`, `bowl`, `eco` or tags to change how he plays.
 
 ## Where the real data comes from
-- **2027 squads, retained and released players, and purses:** the official retention lists published on iplt20.com in November 2026, cross-checked against news reports. In every club's figures, the purse plus the salaries plus any retention-slab charge comes to the ₹130 Cr cap.
+- **2027 squads, retained and released players, and purses:** the official retention lists published on iplt20.com in November 2026, cross-checked against news reports. In every club's figures, the purse plus the salaries plus any retention-slab charge comes to the ₹130 Cr cap. Marco Jansen retired from the IPL on 30 November, after Punjab Kings retained him, so he's out of their squad; PBKS keep the official ₹18.60 Cr purse until the BCCI rules on refunding his ₹7 Cr.
 - **Salaries:** each player's 2026 contract (ESPNcricinfo, checked against Wikipedia), with the fees changed in the 2026–27 trades.
 - **2027 auction pool:** the official IPL 2027 auction list (iplt20.com, 3 December 2026): 282 players, their sets, order and base prices. 225 of them weren't in a 2026 squad; their ratings are the game's estimates, from each player's standing, international caps, IPL matches and base price. These new players appear only in Real IPL mode.
 - **Rules from 2028 onwards** hadn't been announced in November 2026. The game assumes the 2025–27 cycle's rules carry on, with a ₹130 Cr purse.
