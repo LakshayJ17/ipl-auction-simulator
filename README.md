@@ -47,7 +47,7 @@ Two ways to play:
 - Quiet auction sounds: a soft pluck when you bid, and a gavel tap with a short chime when a lot is sold (brighter when he's yours). Other clubs' bids make no sound. Made on the fly with the Web Audio API, so nothing extra to download. Mute with 🔊 in the top bar (on every screen) or the M key.
 - All animation switches off if your device is set to reduce motion
 
-Works on desktop and phones, online or offline. Your game saves itself as you play: close the tab or the app, and next time choose **Continue** or start a new game.
+Works on desktop and phones, online or offline. Your game saves itself as you play: close the tab or the app, and next time choose **Continue** or start a new game. Real IPL and Fantasy each keep their own game, so you can play both side by side; starting a new one never touches the other. 🏠 in the top bar (or your browser's back button) takes you home at any point with the game saved, and ← Back on the pool screen of a brand-new game takes you back to the team picker.
 
 ## Install and play offline
 Open the live site once while online and the game is saved on your device. After that it opens without internet.

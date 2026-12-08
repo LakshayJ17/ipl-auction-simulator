@@ -12,7 +12,9 @@ const Save = (() => {
   const _isNode = typeof module !== 'undefined' && typeof window === 'undefined';
   const D = _isNode ? require('./data.js') : { TEAMS, PLAYERS };
   const VERSION = 1; // bump when the shape of the game state changes, so older saves are refused cleanly
-  const KEY = 'ipl-auction-save', INFO = 'ipl-auction-save-info';
+  // Each game mode ('real', 'fantasy') has its own save, so starting one never wipes the other.
+  const KEY = 'ipl-auction-save', INFO = 'ipl-auction-save-info'; // + '-' + mode; without it, the old single save
+  const SLOTS = ['real', 'fantasy'];
   const PBY = new Map(D.PLAYERS.map(p => [p.id, p])), TBY = new Map(D.TEAMS.map(t => [t.id, t]));
 
   // The ball-by-ball commentary of an innings (about 45 KB) is only needed while
@@ -78,29 +80,44 @@ const Save = (() => {
 
   const store = () => { try { return window.localStorage; } catch { return null; } }; // blocked storage throws
 
+  const slot = mode => { if (!SLOTS.includes(mode)) throw new Error('unknown game mode ' + mode); return '-' + mode; };
+
+  // Before there were two saves there was one: move it to its mode's slot (a Real IPL game's summary
+  // starts "Real IPL"), unless that slot already holds a game.
+  function migrate() {
+    const ls = store(); if (!ls) return;
+    try {
+      const game = ls.getItem(KEY), inf = ls.getItem(INFO); if (game === null) { if (inf !== null) ls.removeItem(INFO); return; }
+      let i = null; try { i = JSON.parse(inf); } catch { }
+      const s = slot(i && /^Real IPL/.test(i.where || '') ? 'real' : 'fantasy');
+      if (ls.getItem(KEY + s) === null) { ls.setItem(KEY + s, game); if (inf !== null) ls.setItem(INFO + s, inf); }
+      ls.removeItem(KEY); ls.removeItem(INFO);
+    } catch { }
+  }
+
   // info: a small summary shown on the home screen, stored apart so it can be read without the game
-  function write(state, info) {
-    const ls = store(); if (!ls) return false;
-    ls.setItem(KEY, JSON.stringify({ v: VERSION, game: encode(state) })); // throws when storage is full
-    ls.setItem(INFO, JSON.stringify({ v: VERSION, at: Date.now(), ...info }));
+  function write(mode, state, info) {
+    const ls = store(); if (!ls) return false; const s = slot(mode);
+    ls.setItem(KEY + s, JSON.stringify({ v: VERSION, game: encode(state) })); // throws when storage is full
+    ls.setItem(INFO + s, JSON.stringify({ v: VERSION, at: Date.now(), ...info }));
     return true;
   }
   // the summary, or null when there is no save; {..., old: true} when this version can't load it
-  function info() {
-    const ls = store(); if (!ls) return null;
+  function info(mode) {
+    const ls = store(); if (!ls) return null; const s = slot(mode);
     try {
-      const i = JSON.parse(ls.getItem(INFO)); if (!i || !ls.getItem(KEY)) return null;
+      const i = JSON.parse(ls.getItem(INFO + s)); if (!i || !ls.getItem(KEY + s)) return null;
       return i.v === VERSION ? i : { ...i, old: true };
     } catch { return { old: true }; }
   }
-  function read() {
-    const s = JSON.parse(store().getItem(KEY));
+  function read(mode) {
+    const s = JSON.parse(store().getItem(KEY + slot(mode)));
     if (!s || s.v !== VERSION) throw new Error('this save is from another version of the game');
     return decode(s.game);
   }
-  function clear() { const ls = store(); if (ls) { ls.removeItem(KEY); ls.removeItem(INFO); } }
+  function clear(mode) { const ls = store(), s = slot(mode); if (ls) { ls.removeItem(KEY + s); ls.removeItem(INFO + s); } }
 
-  return { encode, decode, write, info, read, clear, VERSION };
+  return { encode, decode, migrate, write, info, read, clear, SLOTS, VERSION };
 })();
 
 if (typeof module !== 'undefined' && typeof window === 'undefined') module.exports = Save;

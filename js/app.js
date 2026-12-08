@@ -56,7 +56,24 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-pl]');
   if (el && !modalLocked) { e.preventDefault(); showPlayer(+el.dataset.pl); }
 });
-function setTop(html) { $('#topinfo').innerHTML = html; }
+function setTop(html) {
+  $('#topinfo').innerHTML = html;
+  const away = G.screen !== 'home';
+  $('#homeBtn').classList.toggle('hidden', !away);
+  // the browser's / phone's back button takes you home too, instead of off the site
+  if (away && !(history.state && history.state.game)) try { history.pushState({ game: 1 }, ''); } catch (e) { }
+}
+// Home: save, then reload the page onto the home screen. A reload also stops every running timer
+// (the auction, a live match), so nothing keeps playing in the background.
+let leaving = false; // set on the way home, so the save-on-leave during the reload can't bring back a game ← Back dropped
+function goHome(fresh) {
+  if (fresh) Save.clear(G.mode); else saveNow();
+  leaving = true; clearTimeout(saveTimer);
+  try { sessionStorage.setItem('ipl-home', JSON.stringify({ mode: G.mode, team: G.userId })); } catch (e) { }
+  location.reload();
+}
+$('#homeBtn').onclick = () => goHome();
+addEventListener('popstate', () => { if (G.screen !== 'home') goHome(); });
 
 const RULES_HTML = `
   <div class="rules">
@@ -88,20 +105,20 @@ const RULES_HTML = `
 const LAST = { RCB: '🏆 2026 Champions', GT: '🥈 2026 Runners-up' };
 function renderHome() {
   G.screen = 'home'; setTop('');
-  if (saved) return renderResume();
-  const real = G.mode === 'real', start = real ? Real.start() : null;
+  const real = G.mode === 'real', start = real ? Real.start() : null, sv = Save.info(G.mode), other = Save.info(real ? 'fantasy' : 'real');
+  const badge = i => i ? `<em class="saved-tag">▶ ${i.old ? 'old save' : `${esc(i.team || '')} · IPL ${i.year} in progress`}</em>` : '';
   $('#screen').innerHTML = `
   <div class="wrap home">
     <div class="hero">${FX.art.hero}${real
       ? `<h1>IPL 2027 <span>Real Auction</span></h1><p>The real retentions · mini-auction ${esc(start.when)} · then the 2028 mega auction</p>`
       : `<h1>IPL 2027 <span>Mega Auction</span></h1><p>No retentions · ₹120 Cr purse · 6 RTM cards</p>`}</div>
     <div class="modes" role="radiogroup" aria-label="Game mode">
-      <button class="mode-card ${real ? 'sel' : ''}" data-mode="real" role="radio" aria-checked="${real}"><b>🏟️ Real IPL</b>
+      <button class="mode-card ${real ? 'sel' : ''}" data-mode="real" role="radio" aria-checked="${real}"><b>🏟️ Real IPL</b>${badge(real ? sv : other)}
         <span>Start from every club's actual 2027 retentions and purse, then a mega auction with retentions in 2028, and on.</span></button>
-      <button class="mode-card ${real ? '' : 'sel'}" data-mode="fantasy" role="radio" aria-checked="${!real}"><b>🎲 Fantasy mega auction</b>
+      <button class="mode-card ${real ? '' : 'sel'}" data-mode="fantasy" role="radio" aria-checked="${!real}"><b>🎲 Fantasy mega auction</b>${badge(real ? other : sv)}
         <span>No retentions: all ${FANTASY.length} players in one auction, ₹120 Cr each.</span></button>
     </div>
-    <div class="team-grid">${TEAMS.map(t => {
+    ${sv ? resumeHTML(sv) : `<div class="team-grid">${TEAMS.map(t => {
       const r = real && start.teams[t.id];
       return `<button class="team-card ${G.userId === t.id ? 'sel' : ''}" data-id="${t.id}" style="background:linear-gradient(135deg, ${t.color}, ${shade(t.color)});color:${t.fg}">
         <span class="nm">${t.name}</span>${r ? `<span class="ps">${r.squad.length} retained · ${fmt(r.purse)} to spend</span>` : LAST[t.id] ? `<span class="ps">${LAST[t.id]}</span>` : ''}<span class="ab">${t.short}</span></button>`;
@@ -111,10 +128,11 @@ function renderHome() {
       <button id="rulesBtn">📖 Rules</button>
       <button id="randBtn">🎲 Random</button>
       <button class="primary" id="startBtn" ${G.userId ? '' : 'disabled'}>${G.userId ? `Play as ${TBY[G.userId].short} →` : 'Pick a team'}</button>
-    </div>
+    </div>`}
   </div>`;
-  $$('.team-card').forEach(el => el.onclick = () => { G.userId = el.dataset.id; renderHome(); });
   $$('.mode-card').forEach(el => el.onclick = () => { G.mode = el.dataset.mode; renderHome(); });
+  if (sv) return wireResume(sv);
+  $$('.team-card').forEach(el => el.onclick = () => { G.userId = el.dataset.id; renderHome(); });
   $('#startBtn').onclick = real ? startReal : startAuction;
   $('#rulesBtn').onclick = showRules;
   $('#randBtn').onclick = () => { G.userId = TEAMS[Math.floor(Math.random() * TEAMS.length)].id; renderHome(); toast(`🎲 You are <b>${esc(TBY[G.userId].name)}</b>`); };
@@ -172,7 +190,7 @@ function renderRealPool() {
     <div class="pool-head">
       <div><h2>IPL ${plan.year} ${mega ? 'mega auction' : 'mini-auction'}${plan.when ? ` · ${esc(plan.when)}` : ''}</h2>
         <div class="muted">${plan.pool.length} players up for auction${plan.official ? ' (the official list, 3 Dec 2026)' : ''} · ${mega ? 'RTM cards in play' : 'no RTM in a mini-auction'}${plan.assumed ? ' · rules assumed (see 📖 Rules)' : ' · real retentions'}</div></div>
-      <div class="row"><button id="rrules">📖 Rules</button><button class="primary" id="beginBtn">Start auction →</button></div>
+      <div class="row">${backBtn()}<button id="rrules">📖 Rules</button><button class="primary" id="beginBtn">Start auction →</button></div>
     </div>
     <div class="grid2">
       <div class="panel"><h3>${chip(G.userId)} Your squad going in</h3>
@@ -184,7 +202,7 @@ function renderRealPool() {
     <details class="panel order" style="margin-top:14px"><summary>Auction order <span class="muted">${plan.sets.length} sets: ${plan.sets.slice(0, 6).map(x => x.code).join(' → ')} → …</span></summary>${auctionOrderHTML()}</details>
     <div class="panel" style="margin-top:14px"><h3>Auction pool</h3>${poolPanel()}</div>
   </div>`;
-  $('#beginBtn').onclick = beginAuction;
+  $('#beginBtn').onclick = beginAuction; wireBack();
   $('#rrules').onclick = showRules;
   wirePool(false);
 }
@@ -265,7 +283,7 @@ function renderRetain() {
    SAVED GAME: progress is kept on the device (see save.js), so a reload,
    a closed tab or a phone closing the app doesn't lose it
    ===================================================================== */
-let saved = Save.info(); // last visit's game, offered on the home screen until it is continued or replaced
+Save.migrate(); // the single save from before each mode had its own
 // screen-only and short-lived fields stay out of the save
 const NOT_SAVED = new Set(['onModalClose', 'flashT', 'calloutT', 'trAnswered', 'editSeason', 'callStep', 'simFeed', 'skipToMatches']);
 let saveTimer = null, saveWarned = false;
@@ -288,10 +306,10 @@ function saveSummary() {
 function saveNow() {
   clearTimeout(saveTimer); saveTimer = null;
   // nothing to keep yet; or the XI editor is open with changes that Cancel may still undo
-  if (!G.userId || G.screen === 'home' || G.editSeason) return;
+  if (leaving || !G.userId || G.screen === 'home' || G.editSeason) return;
   try {
     const g = {}; for (const k of Object.keys(G)) if (!NOT_SAVED.has(k)) g[k] = G[k];
-    Save.write({ G: g, A: AS().started ? Auction.snapshot() : null }, saveSummary());
+    Save.write(G.mode, { G: g, A: AS().started ? Auction.snapshot() : null }, saveSummary());
   } catch (e) {
     if (!saveWarned) { saveWarned = true; toast('⚠️ Progress can\'t be saved on this device: storage is full or blocked.', 5000); }
   }
@@ -311,13 +329,10 @@ function ago(t) {
   if (m < 60 * 24) return `${Math.round(m / 60)} h ago`;
   const d = Math.round(m / 1440); return d < 30 ? `${d} day${d > 1 ? 's' : ''} ago` : new Date(t).toLocaleDateString();
 }
-function renderResume() {
-  const s = saved, t = !s.old && TBY[s.team];
-  $('#screen').innerHTML = `
-  <div class="wrap home">
-    <div class="hero">${FX.art.hero}<h1>IPL 2027 <span>Mega Auction</span></h1>
-      <p>No retentions · ₹120 Cr purse · 6 RTM cards</p></div>
-    <div class="panel resume">
+// the selected mode's saved game, in place of the team picker
+function resumeHTML(s) {
+  const t = !s.old && TBY[s.team];
+  return `<div class="panel resume">
       ${t ? `<div class="resume-team" style="background:linear-gradient(135deg, ${t.color}, ${shade(t.color)});color:${t.fg}">
           <span class="ab">${t.short}</span><div><div class="nm">${esc(t.name)}</div><div>IPL ${s.year}</div></div></div>
         <div class="resume-where"><b>${esc(s.where)}</b><div class="muted">Saved ${ago(s.at)}</div></div>`
@@ -326,28 +341,33 @@ function renderResume() {
         <button id="newGameBtn">🆕 New game</button>
         ${t ? '<button class="primary" id="contBtn">▶ Continue</button>' : ''}
       </div>
-    </div>
-  </div>`;
+    </div>`;
+}
+function wireResume(s) {
+  const t = !s.old && TBY[s.team], name = G.mode === 'real' ? 'Real IPL' : 'Fantasy';
   $('#newGameBtn').onclick = () => {
-    if (!t) { Save.clear(); saved = null; renderHome(); return; }
-    modal(`<h2>Start a new game?</h2><p>Your saved game (<b>${esc(t.name)}</b>, IPL ${s.year}: ${esc(s.where)}) will be deleted. This can't be undone.</p>
+    if (!t) { Save.clear(G.mode); renderHome(); return; }
+    modal(`<h2>Start a new ${name} game?</h2><p>Your saved ${name} game (<b>${esc(t.name)}</b>, IPL ${s.year}: ${esc(s.where)}) will be deleted. This can't be undone.</p>
+      <p class="muted">Your game in the other mode is kept.</p>
       <div class="row" style="justify-content:flex-end"><button data-close>Cancel</button><button class="danger" id="confNewGame">Delete it and start over</button></div>`);
-    $('#confNewGame').onclick = () => { closeModal(); Save.clear(); saved = null; renderHome(); };
+    $('#confNewGame').onclick = () => { closeModal(); Save.clear(G.mode); renderHome(); };
   };
   if (t) $('#contBtn').onclick = continueGame;
 }
 function continueGame() {
-  try { restoreGame(Save.read()); saved = null; }
+  try { restoreGame(Save.read(G.mode)); }
   catch (e) {
     console.error(e);
     // a half-restored game can't be trusted, so start again from a clean page
     modal(`<h2>This saved game can't be opened</h2><p class="muted">It may be damaged or from a different version of the game.</p>
       <div class="row" style="justify-content:flex-end"><button class="danger" id="dropSave">Start a new game</button></div>`, { locked: true });
-    $('#dropSave').onclick = () => { Save.clear(); location.reload(); };
+    $('#dropSave').onclick = () => goHome(true);
   }
 }
 function restoreGame({ G: g, A: a }) {
-  Object.assign(G, { mode: 'fantasy' }, g, { simFeed: [], skipToMatches: false, editSeason: false }); // saves from before Real IPL mode were fantasy games
+  // the slot it was saved in decides the mode (saves from before Real IPL mode carry none)
+  const mode = G.mode;
+  Object.assign(G, g, { mode, simFeed: [], skipToMatches: false, editSeason: false });
   setYear(G.year);
   if (a) Auction.restore(a, auctionHooks());
   Auction.setSpeed(G.speed); Auction.setHammer(G.hammer);
@@ -368,6 +388,11 @@ const AS = () => Auction.S;
 const inst = () => { const S = AS(); return S.simAll || (S.lot && (S.lot.instant || S.simSet === S.lot.set || S.skipSet === S.lot.set)); };
 
 function startAuction() { renderPool(); }
+// A game that hasn't really started (the pool before your first auction) has nothing to keep:
+// ← Back returns to the team picker and forgets it.
+const isFresh = () => G.screen === 'pool' && !AS().started && !G.season && !G.lastAuctionYear && G.year === 2027;
+const backBtn = () => isFresh() ? '<button id="backBtn" title="Pick another team or mode">← Back</button>' : '';
+function wireBack() { const b = $('#backBtn'); if (b) b.onclick = () => goHome(true); }
 
 const auctionHooks = () => ({
   onSet, onLot, onBid: (lot) => { if (!inst()) { updateBid(lot, true); updateTeams(); SFX.bid(lot.bidder === G.userId); } },
@@ -473,12 +498,12 @@ function renderPool() {
   $('#screen').innerHTML = `<div class="wrap">
     <div class="pool-head">
       <div><h2>Auction pool</h2><div class="muted">${FANTASY.length} players · ${SETS.length} sets · tap ☆ to shortlist</div></div>
-      <button class="primary" id="beginBtn">Start auction →</button>
+      <div class="row">${backBtn()}<button class="primary" id="beginBtn">Start auction →</button></div>
     </div>
     <details class="panel order"><summary>Auction order <span class="muted">M1 → M2 → BA1 → AL1 → WK1 → FA1 → SP1 → uncapped → …</span></summary>${auctionOrderHTML()}</details>
     <div class="panel">${poolPanel()}</div>
   </div>`;
-  $('#beginBtn').onclick = beginAuction;
+  $('#beginBtn').onclick = beginAuction; wireBack();
   wirePool(false);
 }
 function showPoolModal() {
@@ -1701,7 +1726,7 @@ function renderEnd() {
   $('#newAuc').onclick = () => {
     modal(`<h2>Start a brand-new auction?</h2><p class="muted">All current squads and season results will be lost.</p>
       <div class="row" style="justify-content:flex-end"><button data-close>Cancel</button><button class="danger" id="confNew">Start new auction</button></div>`);
-    $('#confNew').onclick = () => { closeModal(); Save.clear(); saved = null; G.plan = null; G.keep = null; G.lastAuctionYear = null; G.teams = null; G.season = null; G.forecast = null; G.userId = null; G.tradeHistory = []; G.tradeWin = null; setYear(2027); window.scrollTo(0, 0); renderHome(); };
+    $('#confNew').onclick = () => { G.userId = null; goHome(true); };
   };
 }
 
@@ -1996,4 +2021,10 @@ if ('serviceWorker' in navigator && window.isSecureContext && !/^(localhost|127\
   }).catch(() => {});
 }
 
+// back from 🏠 Home: the mode (and team) you were playing; otherwise a mode you have a game in
+(() => {
+  let h = null; try { h = JSON.parse(sessionStorage.getItem('ipl-home')); sessionStorage.removeItem('ipl-home'); } catch (e) { }
+  if (h && Save.SLOTS.includes(h.mode)) { G.mode = h.mode; if (TBY[h.team]) G.userId = h.team; }
+  else if (!Save.info('real') && Save.info('fantasy')) G.mode = 'fantasy';
+})();
 renderHome();
