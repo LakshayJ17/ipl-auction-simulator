@@ -39,6 +39,12 @@ Two ways to play:
 - Your scout searches every club for deals that would make your XI better without overpaying, then does the deal or loads it for you to tweak. It works in both modes.
 - Carry your squad into IPL 2028, 2029 and beyond
 
+**Look and feel**
+- A floodlit stadium at night behind every screen, with sweeping light beams and a crowd in the stands
+- Each player card flips in under a spotlight, the leading club raises its paddle, and SOLD slams down with a shake and confetti (bigger when the player is yours, gold for a record)
+- A drawn gavel-and-ball on the home screen, a trophy and fireworks when you win the title
+- All animation switches off if your device is set to reduce motion
+
 Works on desktop and phones, online or offline. Your game saves itself as you play: close the tab or the app, and next time choose **Continue** or start a new game.
 
 ## Install and play offline
@@ -71,7 +77,7 @@ When a new version is released, it downloads in the background and loads the nex
 | File | What it does |
 | --- | --- |
 | `index.html` | Page shell |
-| `css/style.css` | Styles, including the phone layout |
+| `css/style.css` | Styles and animations, including the phone layout |
 | `js/data.js` | Players, teams and auction sets, plus the real salaries and 2027 retentions |
 | `js/auction.js` | Auction flow, AI bidding and Right to Match |
 | `js/engine.js` | Match engine, XI selection, Impact Player, batting order and bowling plans |
@@ -79,6 +85,7 @@ When a new version is released, it downloads in the background and loads the nex
 | `js/trade.js` | Trade window and AI deal-making |
 | `js/real.js` | Real IPL mode: the 2027 starting point, the auction calendar, retentions and releases |
 | `js/save.js` | Saving and loading your game |
+| `js/fx.js` | Confetti, fireworks, screen animations and the drawings |
 | `js/app.js` | User interface |
 | `sw.js` | Service worker for offline play and updates |
 | `manifest.webmanifest` | App name, colours and icons for installing |

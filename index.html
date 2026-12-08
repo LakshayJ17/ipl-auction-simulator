@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0d12">
+  <meta name="theme-color" content="#070a16">
   <title>IPL 2027 Mega Auction</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -16,8 +16,28 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <div id="stadium" aria-hidden="true">
+    <div class="beam b1"></div><div class="beam b2"></div><div class="beam b3"></div>
+    <svg class="arena" viewBox="0 0 1600 420" preserveAspectRatio="xMidYMax slice">
+      <defs>
+        <linearGradient id="stStand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a2350"/><stop offset="1" stop-color="#0a0f26"/></linearGradient>
+        <linearGradient id="stField" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f8f4e" stop-opacity=".55"/><stop offset="1" stop-color="#0b3d22" stop-opacity="0"/></linearGradient>
+        <radialGradient id="stLamp" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff8dc"/><stop offset=".35" stop-color="#ffe38a" stop-opacity=".8"/><stop offset="1" stop-color="#ffe38a" stop-opacity="0"/></radialGradient>
+        <pattern id="stCrowd" width="14" height="10" patternUnits="userSpaceOnUse"><circle cx="4" cy="5" r="2.2" fill="#2a3570"/><circle cx="11" cy="3" r="2" fill="#323f82"/><circle cx="8" cy="9" r="1.6" fill="#ff8a00" opacity=".35"/></pattern>
+      </defs>
+      <g class="towers" fill="#0d1330">
+        <rect x="150" y="40" width="8" height="300"/><rect x="118" y="18" width="72" height="34" rx="4"/>
+        <rect x="1442" y="40" width="8" height="300"/><rect x="1410" y="18" width="72" height="34" rx="4"/>
+      </g>
+      <g class="lamps"><circle cx="154" cy="35" r="70" fill="url(#stLamp)"/><circle cx="1446" cy="35" r="70" fill="url(#stLamp)"/></g>
+      <path d="M0 250 Q800 150 1600 250 L1600 420 L0 420 Z" fill="url(#stStand)"/>
+      <path d="M0 258 Q800 160 1600 258 L1600 330 Q800 250 0 330 Z" fill="url(#stCrowd)" opacity=".9"/>
+      <path d="M0 330 Q800 250 1600 330" fill="none" stroke="#ff8a00" stroke-opacity=".35" stroke-width="3"/>
+      <ellipse cx="800" cy="430" rx="900" ry="110" fill="url(#stField)"/>
+    </svg>
+  </div>
   <header id="topbar"><div class="wrap">
-    <div class="logo">🏏 IPL <span>2027</span> AUCTION</div>
+    <div class="logo"><span class="logo-mark" aria-hidden="true">🔨</span> IPL <span class="yr">2027</span> AUCTION</div>
     <div class="spacer"></div>
     <div id="topinfo" class="row"></div>
   </div></header>
@@ -32,6 +52,7 @@
   <script src="js/trade.js"></script>
   <script src="js/real.js"></script>
   <script src="js/save.js"></script>
+  <script src="js/fx.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

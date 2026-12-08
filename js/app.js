@@ -92,7 +92,7 @@ function renderHome() {
   const real = G.mode === 'real', start = real ? Real.start() : null;
   $('#screen').innerHTML = `
   <div class="wrap home">
-    <div class="hero">${real
+    <div class="hero">${FX.art.hero}${real
       ? `<h1>IPL 2027 <span>Real Auction</span></h1><p>The real retentions · mini-auction ${esc(start.when)} · then the 2028 mega auction</p>`
       : `<h1>IPL 2027 <span>Mega Auction</span></h1><p>No retentions · ₹120 Cr purse · 6 RTM cards</p>`}</div>
     <div class="modes" role="radiogroup" aria-label="Game mode">
@@ -290,7 +290,7 @@ function renderResume() {
   const s = saved, t = !s.old && TBY[s.team];
   $('#screen').innerHTML = `
   <div class="wrap home">
-    <div class="hero"><h1>IPL 2027 <span>Mega Auction</span></h1>
+    <div class="hero">${FX.art.hero}<h1>IPL 2027 <span>Mega Auction</span></h1>
       <p>No retentions · ₹120 Cr purse · 6 RTM cards</p></div>
     <div class="panel resume">
       ${t ? `<div class="resume-team" style="background:linear-gradient(135deg, ${t.color}, ${shade(t.color)});color:${t.fg}">
@@ -780,6 +780,7 @@ function onSold(info) {
   else if (info.steal && !mine && !inst()) toast(`💎 <b>Steal!</b> ${esc(info.p.name)} → ${chip(info.team)} for just ${fmt(info.price)}`, 3200);
   if (inst()) return;
   hideCallout();
+  setTimeout(() => FX.sold({ mine, steal: info.steal, record: info.record }), 120); // as the SOLD stamp lands
   const t = TBY[info.team];
   stamp(`<div class="big" style="color:${t.color === '#1C2C4C' ? '#D9B867' : t.color}">SOLD</div>
     <div class="sub">${esc(info.p.name)} → ${chip(info.team, 'lg')} <b class="gold">${fmt(info.price)}</b>${info.rtm ? ' <span class="tag rtm">RTM</span>' : ''}</div>`);
@@ -1610,8 +1611,8 @@ function renderEnd() {
   const award = (ic, title, s, val) => s ? `<div class="award"><div class="ic">${ic}</div><div><div class="muted" style="font-size:12px">${title}</div><div>${chip(s.team)} <b>${pl(s.p)}</b></div><div class="gold">${val}</div></div></div>` : '';
   $('#screen').innerHTML = `
   <div class="wrap">
-    <div class="banner" style="background:linear-gradient(135deg, ${champ.color}, ${shade(champ.color)});color:${champ.fg}">
-      <div style="font-size:54px">🏆</div><h1>${esc(champ.name)} are IPL ${S.year} Champions!</h1>
+    <div class="banner champ" style="background:linear-gradient(135deg, ${champ.color}, ${shade(champ.color)});color:${champ.fg}">
+      ${FX.art.trophy}<h1>${esc(champ.name)} are IPL ${S.year} Champions!</h1>
       <div style="font-size:16px">Final at Narendra Modi Stadium: ${fin.inn[0].short} ${fin.inn[0].runs}/${fin.inn[0].wk} v ${fin.inn[1].short} ${fin.inn[1].runs}/${fin.inn[1].wk}. ${esc(TBY[fin.winner].short)} ${esc(fin.margin)}. POTM: ${esc(fin.motm.name)}</div>
       <div style="margin-top:8px"><button class="small" id="finalCard" style="background:#0006;color:#fff">📋 Final scorecard</button></div></div>
     <div class="grid2">
@@ -1654,6 +1655,8 @@ function renderEnd() {
     </div>
   </div>`;
   $('#finalCard').onclick = () => showScorecard(fin);
+  // a title of your own gets fireworks; anyone else's, a shower of confetti in their colours
+  setTimeout(() => S.champion === G.userId ? FX.fireworks(7) : FX.confetti({ count: 70, colors: [champ.color, champ.fg, '#ffcf4a', '#ffffff'] }), 350);
   $$('[data-po]').forEach(d => d.onclick = () => showScorecard(S.playoffs.find(f => f.stage === d.dataset.po).result));
   $('#toTrades').onclick = () => { window.scrollTo(0, 0); if (megaNext) toNextYear(S.year + 1); else openTradeWindow(); };
   $('#resim').onclick = () => { G.season = Season.create(G.teams, G.userId, G.year); G.newsSeen = 0; G.tab = 'results'; renderSeason(); };
@@ -1668,7 +1671,7 @@ function renderEnd() {
 /* =====================================================================
    OFF-SEASON TRADE WINDOW
    ===================================================================== */
-function setYear(y) { G.year = y; const s = $('.logo span'); if (s) s.textContent = y; }
+function setYear(y) { G.year = y; const s = $('.logo .yr'); if (s) s.textContent = y; }
 // players in a deal, each with his role and OVR (coloured by tier, like the OVR cards)
 const names = ps => ps.map(p => `<b>${esc(p.name)}</b> <span class="tov ${ovrClass(p.ovr)}" title="${roleLabel(p)}, OVR ${p.ovr}">${roleShort(p)} ${p.ovr}</span>`).join(' + ');
 function tradeLine(e) {
