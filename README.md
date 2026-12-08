@@ -44,7 +44,7 @@ Two ways to play:
 - A floodlit stadium at night behind every screen, with sweeping light beams and a crowd in the stands
 - Each player card flips in under a spotlight, the leading club raises its paddle, and SOLD slams down with a shake and confetti (bigger when the player is yours, gold for a record)
 - A drawn gavel-and-ball on the home screen, a trophy and fireworks when you win the title
-- Auction sounds: a whoosh as each player steps up, the clack of paddles (a ding for yours), the gavel for going once, twice, thrice, and a cheer and fanfare for SOLD. Made on the fly with the Web Audio API, so nothing extra to download. Turn them off with 🔊 in the auction room or the M key.
+- Quiet auction sounds: a soft pluck when you bid, and a gavel tap with a short chime when a lot is sold (brighter when he's yours). Other clubs' bids make no sound. Made on the fly with the Web Audio API, so nothing extra to download. Mute with 🔊 in the top bar (on every screen) or the M key.
 - All animation switches off if your device is set to reduce motion
 
 Works on desktop and phones, online or offline. Your game saves itself as you play: close the tab or the app, and next time choose **Continue** or start a new game.

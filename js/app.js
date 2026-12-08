@@ -499,7 +499,6 @@ function renderAuction() {
       <div class="progress"><div id="prog" style="width:0"></div></div>
       <button class="small danger hidden" id="stopSimBtn">⏹ Stop sim</button>
       <button class="small green hidden" id="skipMatchesBtn">🏏 Skip to matches</button>
-      <button class="icon ${SFX.on ? '' : 'on'}" id="sndBtn" title="Sound on/off (M)" aria-pressed="${!SFX.on}">${SFX.on ? '🔊' : '🔇'}</button>
       <button class="icon" id="pauseBtn" title="Pause (P)">⏸</button>
       <div class="menu-wrap"><button class="icon" id="moreBtn" title="Settings & more">⚙︎</button>
         <div class="menu hidden" id="moreMenu">
@@ -548,7 +547,6 @@ function renderAuction() {
   $$('.spd').forEach(b => b.onclick = () => { G.speed = +b.dataset.s; Auction.setSpeed(G.speed); $$('.spd').forEach(x => x.classList.toggle('on', x === b)); });
   $$('.hpace').forEach(b => b.onclick = () => { G.hammer = +b.dataset.v; Auction.setHammer(G.hammer); $$('.hpace').forEach(x => x.classList.toggle('on', x === b)); });
   $('#pauseBtn').onclick = togglePause;
-  $('#sndBtn').onclick = toggleSound;
   $('#stopSimBtn').onclick = stopSimNow;
   $('#skipMatchesBtn').onclick = skipToMatches;
   $('#moreBtn').onclick = e => { e.stopPropagation(); $('#moreMenu').classList.toggle('hidden'); };
@@ -676,11 +674,14 @@ function drawSimPanel() {
       <span class="nm">${esc(x.p.name)} <span class="muted">${roleShort(x.p)} ${x.p.ovr}</span></span>${x.unsold ? '<span class="muted">unsold</span>' : `<b class="gold">${fmt(x.price)}</b>${x.rtm ? ' <span class="tag rtm">RTM</span>' : ''}`}</div>`).join('') || '<div class="muted">Starting…</div>'}</div>`;
   const f = $('#simFast'); if (f) f.onclick = () => { Auction.setSimDelay(0); drawSimPanel(); };
 }
-function toggleSound() {
-  const on = SFX.toggle(), b = $('#sndBtn');
-  if (b) { b.textContent = on ? '🔊' : '🔇'; b.classList.toggle('on', !on); b.setAttribute('aria-pressed', !on); }
-  toast(on ? '🔊 Sound on' : '🔇 Sound off', 1500);
+// the mute button lives in the top bar, so it's there on every screen
+function drawSound() {
+  const b = $('#sndBtn'), on = SFX.on; if (!b) return;
+  b.textContent = on ? '🔊' : '🔇'; b.classList.toggle('on', !on); b.setAttribute('aria-pressed', !on);
+  b.title = on ? 'Mute sounds (M)' : 'Turn sounds on (M)'; b.setAttribute('aria-label', on ? 'Sound on: click to mute' : 'Muted: click to turn sound on');
 }
+function toggleSound() { SFX.toggle(); drawSound(); toast(SFX.on ? '🔊 Sound on' : '🔇 Muted', 1500); }
+$('#sndBtn').onclick = toggleSound; drawSound();
 function togglePause() {
   const S = AS(); Auction.setPaused(!S.paused); if ($('#hammer')) drawHammer();
   $('#pauseBtn').textContent = S.paused ? '▶' : '⏸';
@@ -978,6 +979,7 @@ function onDone() {
 }
 
 document.addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'm' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return toggleSound();
   if (G.screen !== 'auction' || modalOpen() || G.auctionDone) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts (Cmd+S, Ctrl+J…) aren't bids or passes
@@ -988,7 +990,6 @@ document.addEventListener('keydown', e => {
   else if (k === 's' || k === 'x') doPass();
   else if (k === 'j') quickBid(100);
   else if (k === 'p') togglePause();
-  else if (k === 'm') toggleSound();
 });
 
 /* =====================================================================

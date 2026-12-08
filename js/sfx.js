@@ -1,8 +1,8 @@
 'use strict';
 /* =====================================================================
    SFX: the auction room's sounds, all made on the fly with the Web Audio
-   API (no sound files to download, so they work offline too). Off with
-   the 🔊 button in the auction room or the M key; the choice is remembered.
+   API (no sound files to download, so they work offline too). Mute with
+   the 🔊 button in the top bar or the M key; the choice is remembered.
    ===================================================================== */
 const SFX = (() => {
   const KEY = 'ipl-sound';
@@ -16,14 +16,22 @@ const SFX = (() => {
     if (!AC) return null;
     ctx = new AC();
     const comp = ctx.createDynamicsCompressor(); comp.connect(ctx.destination);
-    out = ctx.createGain(); out.gain.value = 0.55; out.connect(comp);
+    out = ctx.createGain(); out.gain.value = 1; out.connect(comp);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return ctx;
   }
-  const unlock = () => { const c = audio(); if (c && c.state === 'suspended') c.resume(); };
-  ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, unlock, { capture: true, passive: true }));
-  const ready = () => on && ctx && ctx.state === 'running' && document.visibilityState !== 'hidden';
+  // iPhones: play through the silent switch, like a game or video does (Safari 17+)
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+  // Phones only count the END of a tap (touchend / pointerup / click) as permission to play,
+  // so listen for all of them; iOS can also leave the context 'interrupted' after a call or app switch.
+  const unlock = () => { if (!on) return; const c = audio(); if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => { }); };
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, unlock, { capture: true, passive: true }));
+  const ready = () => {
+    if (!on || !ctx || document.visibilityState === 'hidden') return false;
+    if (ctx.state !== 'running') { ctx.resume().catch(() => { }); return false; }
+    return true;
+  };
 
   // a note: frequency (optionally sliding), with a quick attack and an exponential fade
   function tone(f, dur, { type = 'sine', gain = .3, at = 0, slide, attack = .005, lp } = {}) {
@@ -46,56 +54,32 @@ const SFX = (() => {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(fl); fl.connect(g); g.connect(out); s.start(t); s.stop(t + dur + .05);
   }
-  // the auctioneer's gavel on the block: a wooden thud
-  const knock = (at = 0, big = 1) => {
-    tone(170 * big, .16, { at, gain: .7, slide: 70 });
-    noise(.07, { at, type: 'lowpass', f: 1400, gain: .45 * big });
-    tone(620, .05, { at, type: 'triangle', gain: .12 });
-  };
-  // a crowd reacting: a swell of filtered noise with a murmur on top
-  const crowd = (at = 0, len = 1.4, gain = .16) => {
-    noise(len, { at, f: 900, q: .6, gain, attack: .25, hold: len * .3 });
-    noise(len * .9, { at: at + .05, f: 2400, q: 1.2, gain: gain * .45, attack: .3, hold: len * .2 });
-  };
-  const arp = (notes, { at = 0, step = .09, type = 'triangle', gain = .2, len = .5 } = {}) =>
-    notes.forEach((f, i) => tone(f, len, { at: at + i * step, type, gain }));
+  // soft, rounded notes only (sine waves with a gentle fade): no hiss, no buzz
+  const bell = (f, at = 0, gain = .18, len = .6) => { tone(f, len, { at, gain, attack: .012 }); tone(f * 2, len * .6, { at, gain: gain * .18, attack: .012 }); };
+  const chime = (notes, at = 0, step = .11, gain = .16, len = .7) => notes.forEach((f, i) => bell(f, at + i * step, gain, len));
+  // the gavel: one muffled wooden tap
+  const tap = (at = 0, gain = .35) => { tone(150, .14, { at, gain, slide: 90, attack: .003 }); noise(.03, { at, type: 'lowpass', f: 900, gain: gain * .4, attack: .002 }); };
 
   const play = fn => (...a) => { if (!ready()) return; try { fn(...a); } catch (e) { } };
+  // Kept deliberately sparse: a lot can see 40+ bids, so other clubs' bids, the going-once calls
+  // and new lots make no sound. Only your own bid and the result of each lot do.
   return {
     get on() { return on; },
-    toggle() { on = !on; try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch (e) { } if (on) { unlock(); setTimeout(() => this.lot(), 60); } return on; },
-    // a new player steps up: a whoosh
-    lot: play(() => { noise(.45, { f: 350, to: 3200, q: 1.4, gain: .12, attack: .2 }); tone(660, .25, { at: .28, gain: .06 }); }),
-    // a paddle goes up: a clack; yours gets a bright ding as well
-    bid: play(mine => {
-      noise(.045, { f: 2600, q: 2, gain: .28 }); tone(880 + Math.random() * 120, .06, { type: 'triangle', gain: .08 });
-      if (mine) { tone(1320, .35, { at: .03, gain: .13 }); tone(1980, .3, { at: .05, gain: .06 }); }
+    toggle() { on = !on; try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch (e) { } if (on) { unlock(); setTimeout(() => this.bid(true), 60); } return on; },
+    lot() { },
+    call() { },
+    // your paddle goes up: one soft pluck
+    bid: play(mine => { if (mine) bell(880, 0, .22, .25); }),
+    // SOLD: a gavel tap and a short chime; a brighter one when he's yours or it's a record
+    sold: play(({ mine, record } = {}) => {
+      tap();
+      if (mine) chime([523, 659, 784, 1047], .08, .1, .15, .8);
+      else if (record) chime([659, 784, 988], .08, .1, .12, .6);
+      else bell(659, .08, .14, .45);
     }),
-    // going once, twice, thrice: a gavel knock, more urgent each time
-    call: play(step => {
-      knock(0, 1 + (step - 1) * .08);
-      if (step === 3) { knock(.14, 1.15); tone(220, .5, { at: .05, type: 'sawtooth', gain: .05, lp: 900 }); }
-    }),
-    // SOLD: the final bang, the room reacts; a fanfare when he's yours, more of everything for a record
-    sold: play(({ mine, record, steal } = {}) => {
-      knock(0, 1.25); knock(.11, 1.3);
-      crowd(.12, mine || record ? 1.8 : 1.1, mine || record ? .2 : .1);
-      if (mine) {
-        arp([523, 659, 784, 1047], { at: .2, step: .1, type: 'sawtooth', gain: .07 });
-        arp([523, 659, 784, 1047], { at: .2, step: .1, type: 'triangle', gain: .16, len: .7 });
-        tone(1047, 1, { at: .6, type: 'triangle', gain: .14 }); tone(1319, 1, { at: .6, gain: .08 });
-      } else if (record) arp([784, 988, 1175, 1568], { at: .2, step: .08, gain: .14, len: .6 });
-      else if (steal) arp([1568, 1175], { at: .2, step: .1, gain: .1, len: .4 });
-      else tone(784, .45, { at: .18, type: 'triangle', gain: .08 });
-    }),
-    // UNSOLD: a sad "womp womp"
-    unsold: play(() => {
-      knock(0, .9);
-      tone(392, .32, { at: .15, type: 'triangle', gain: .14, slide: 349 });
-      tone(330, .6, { at: .45, type: 'triangle', gain: .14, slide: 247 });
-      noise(.5, { at: .2, f: 500, q: .7, gain: .05, attack: .2 });
-    }),
-    // a Right to Match card comes out: a card flip and a chime
-    rtm: play(() => { noise(.12, { f: 3500, to: 1200, q: 1.5, gain: .2 }); arp([880, 1109, 1319], { at: .1, step: .07, gain: .12 }); }),
+    // UNSOLD: two quiet falling notes
+    unsold: play(() => { bell(392, 0, .14, .35); bell(330, .16, .14, .5); }),
+    // a Right to Match card: two notes asking a question
+    rtm: play(() => chime([659, 880], 0, .12, .12, .5)),
   };
 })();
