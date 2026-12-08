@@ -14,7 +14,7 @@ const DONE = '__complete__'; // written last, so a half-saved copy is never used
 // game is installed, and the tab icon is the tiny icon.svg.
 const FILES = [
   'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg',
-  'js/data.js', 'js/engine.js', 'js/auction.js', 'js/season.js', 'js/trade.js', 'js/real.js', 'js/save.js', 'js/fx.js', 'js/app.js',
+  'js/data.js', 'js/engine.js', 'js/auction.js', 'js/season.js', 'js/trade.js', 'js/real.js', 'js/save.js', 'js/fx.js', 'js/sfx.js', 'js/app.js',
 ];
 const PAGES = new Set(['/', '/index.html'].map(p => new URL('.' + p, self.registration.scope).pathname));
 

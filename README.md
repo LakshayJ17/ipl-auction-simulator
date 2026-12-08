@@ -15,6 +15,7 @@ Two ways to play:
 - The 2027 mini-auction uses the official auction list: all 282 players in the official 39 sets and order (from Capped Batters 1), each at his registered base price. There's no RTM, and an overseas player's fee is capped at ₹18 Cr: the club pays the full bid and the rest goes to the BCCI.
 - In 2028 every club retains up to 6 players at the fixed prices (₹18, 14, 11, 18, 14 Cr; ₹4 Cr uncapped), and RTM cards return for the mega auction. In mini-auction years clubs release players, and the purse is the cap minus the salaries they keep.
 - You choose your own retentions and releases. The AI clubs decide theirs by the same rules.
+- Retention pay works as it did in 2025: a star can ask for more than his slot's price, you can ask any player you keep to take a pay cut (some say yes, some say no), and the purse loses whichever is higher, the slot prices or the salaries added up. A pay cut is his salary from then on, which leaves more room in the mini-auction years. AI clubs negotiate too.
 
 **Mega auction**
 - 262 real players in the official set order (marquee, then capped and uncapped batters, all-rounders, keepers, pacers and spinners), with base prices from ₹2 Cr down to ₹30 L
@@ -43,6 +44,7 @@ Two ways to play:
 - A floodlit stadium at night behind every screen, with sweeping light beams and a crowd in the stands
 - Each player card flips in under a spotlight, the leading club raises its paddle, and SOLD slams down with a shake and confetti (bigger when the player is yours, gold for a record)
 - A drawn gavel-and-ball on the home screen, a trophy and fireworks when you win the title
+- Auction sounds: a whoosh as each player steps up, the clack of paddles (a ding for yours), the gavel for going once, twice, thrice, and a cheer and fanfare for SOLD. Made on the fly with the Web Audio API, so nothing extra to download. Turn them off with 🔊 in the auction room or the M key.
 - All animation switches off if your device is set to reduce motion
 
 Works on desktop and phones, online or offline. Your game saves itself as you play: close the tab or the app, and next time choose **Continue** or start a new game.
@@ -86,6 +88,7 @@ When a new version is released, it downloads in the background and loads the nex
 | `js/real.js` | Real IPL mode: the 2027 starting point, the auction calendar, retentions and releases |
 | `js/save.js` | Saving and loading your game |
 | `js/fx.js` | Confetti, fireworks, screen animations and the drawings |
+| `js/sfx.js` | Auction sound effects (Web Audio) |
 | `js/app.js` | User interface |
 | `sw.js` | Service worker for offline play and updates |
 | `manifest.webmanifest` | App name, colours and icons for installing |

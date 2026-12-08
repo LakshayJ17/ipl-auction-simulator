@@ -141,7 +141,8 @@ const REAL_RULES_HTML = () => {
     <div class="panel"><h3>🃏 Mega-auction retentions</h3>
       <p>Up to <b>${m.retain}</b> retentions and RTM cards in all: at most ${m.capped} capped and ${m.uncapped} uncapped players.</p>
       <p>Retaining capped players costs ${m.cappedCost.map(c => fmt(c)).join(', ')} (1st to 5th), and ${fmt(m.uncappedCost)} for each uncapped player. The rest of the ${fmt(m.purse)} purse is for the auction.</p>
-      <p>Every retention slot you don't use is an RTM card at the auction.</p></div>
+      <p>Every retention slot you don't use is an RTM card at the auction.</p>
+      <p><b>Pay:</b> a retained player is paid his own salary. A star can ask for more than his slot, and you can ask anyone you keep to take a pay cut. The purse loses <b>whichever is higher</b>: the slot prices or the salaries added up (in 2025 KKR paid ₹57 Cr in salaries and lost ₹69 Cr).</p></div>
     <div class="panel"><h3>⚠️ Assumed rules</h3>
       <p class="muted">The 2027 squads, purses and salaries are real. The BCCI hadn't announced the rules for 2028 onwards when this was made (November 2026), so the 2025–27 cycle's rules are used.</p></div>
   </div>`;
@@ -195,9 +196,21 @@ function renderRetain() {
   if (!G.keep) G.keep = new Set((mega ? Real.aiKeepMega(tm) : Real.aiKeepMini(tm)).map(p => p.id)); // start from what a club would sensibly do
   const keep = tm.squad.filter(p => G.keep.has(p.id)).sort((a, b) => b.ovr - a.ovr);
   const why = Real.checkKeep(kind, tm, keep), m = Real.RULES.mega;
-  const costs = mega ? Real.megaCosts(keep) : null;
-  const pay = p => mega ? costs.get(p.id) : Real.salaryOf(tm, p);
-  const total = keep.reduce((s, p) => s + pay(p), 0), purse = (mega ? m.purse : Real.RULES.cap) - total;
+  // pay-cut talks with retained players (mega years): the answers so far, by player id (null = he said no)
+  if (!G.payAsk || G.payAsk.year !== G.year) G.payAsk = { year: G.year, ans: {} };
+  const deals = {}; for (const [id, v] of Object.entries(G.payAsk.ans)) if (v != null) deals[id] = v;
+  const bill = mega ? Real.megaBill(keep, deals) : null;
+  const pay = p => mega ? bill.pay.get(p.id) : Real.salaryOf(tm, p);
+  const total = mega ? bill.deduct : keep.reduce((s, p) => s + pay(p), 0), purse = (mega ? m.purse : Real.RULES.cap) - total;
+  // the retention columns: the slot's slab price, what he'll be paid, and the pay-cut button
+  const payCells = p => {
+    if (!G.keep.has(p.id)) return '<td class="num muted">—</td><td class="num muted">—</td><td></td>';
+    const slab = bill.slabs.get(p.id), sal = bill.pay.get(p.id), a = G.payAsk.ans[p.id];
+    const mark = sal > slab ? ' <span class="red-t" title="He wants more than his slot price">▲</span>' : sal < slab ? ' <span class="green-t" title="Pay cut agreed">▼</span>' : '';
+    const act = a === undefined ? `<button class="small" data-cut="${p.id}" title="Ask ${esc(p.name)} to take a pay cut" aria-label="Ask ${esc(p.name)} to take a pay cut">✂️<span class="lbl"> Ask for a cut</span></button>`
+      : a === null ? '<span class="muted" style="font-size:12px" title="Said no">🙅<span class="lbl"> said no</span></span>' : '<span class="green-t" style="font-size:12px" title="Agreed">🤝<span class="lbl"> agreed</span></span>';
+    return `<td class="num muted">${fmt(slab)}</td><td class="num gold">${fmt(sal)}${mark}</td><td>${act}</td>`;
+  };
   const unc = keep.filter(p => p.unc).length, ovs = keep.filter(p => p.ovs).length;
   const ord = { WK: 0, BAT: 1, AR: 2, BOWL: 3 };
   setTop(`${chip(G.userId)} <span class="muted">IPL ${G.year} · ${mega ? 'Retentions' : 'Releases'}</span>`);
@@ -205,18 +218,21 @@ function renderRetain() {
     <div class="banner" style="background:linear-gradient(135deg,#243049,#121722)"><h1>${mega ? `🃏 IPL ${G.year} retentions` : `📋 IPL ${G.year} retain & release`}</h1>
       <div>${mega ? `Mega auction year: keep up to ${m.retain} players (at most ${m.capped} capped, ${m.uncapped} uncapped). Everyone else goes into the auction, and each unused slot is an RTM card.`
         : `Mini-auction year: keep who you want. Your auction purse is ${fmt(Real.RULES.cap)} minus the salaries you keep.`}</div></div>
-    <div class="grid2">
+    <div class="grid2 ${mega ? 'wideL' : ''}">
       <div class="panel"><h3>Your squad <span class="muted">(ticked = keep)</span></h3>
-        <div class="scroll"><table class="keep"><tr><th></th><th>Player</th><th>Role</th><th class="num">OVR</th><th class="num">${mega ? 'Salary now' : 'Salary'}</th>${mega ? '<th class="num">Retention</th>' : ''}</tr>
+        <div class="scroll"><table class="keep"><tr><th></th><th>Player</th>${mega ? '' : '<th>Role</th>'}<th class="num">OVR</th><th class="num ${mega ? 'hide-m' : ''}">${mega ? 'Paid now' : 'Salary'}</th>${mega ? '<th class="num" title="The retention price of his slot">Slot</th><th class="num">New<span class="lbl"> salary</span></th><th></th>' : ''}</tr>
           ${tm.squad.slice().sort((a, b) => ord[a.role] - ord[b.role] || b.ovr - a.ovr).map(p => `<tr class="${G.keep.has(p.id) ? 'on' : ''}"><td><input type="checkbox" data-keep="${p.id}" ${G.keep.has(p.id) ? 'checked' : ''} aria-label="Keep ${esc(p.name)}"></td>
-            <td>${flag(p)} ${pl(p)}${p.ovs ? ' <span class="muted">✈</span>' : ''}${p.unc ? ' <span class="tag">uncapped</span>' : ''}</td><td>${roleShort(p)}</td><td class="num"><b>${p.ovr}</b></td>
-            <td class="num ${mega ? 'muted' : 'gold'}">${fmt(Real.salaryOf(tm, p))}</td>${mega ? `<td class="num gold">${G.keep.has(p.id) ? fmt(costs.get(p.id)) : '—'}</td>` : ''}</tr>`).join('')}</table></div></div>
+            <td>${flag(p)} ${pl(p)}${p.ovs ? ' <span class="muted">✈</span>' : ''}${p.unc ? ' <span class="tag">uncapped</span>' : ''}</td>${mega ? '' : `<td>${roleShort(p)}</td>`}<td class="num"><b>${p.ovr}</b></td>
+            <td class="num ${mega ? 'muted hide-m' : 'gold'}">${fmt(Real.salaryOf(tm, p))}</td>${mega ? payCells(p) : ''}</tr>`).join('')}</table></div></div>
       <div>
         <div class="panel"><h3>Going into the auction</h3>
-          <div class="kpis small"><div>Kept<b>${keep.length}${mega ? '/' + m.retain : ''}</b></div><div>${mega ? 'Retention cost' : 'Salaries'}<b>${fmt(total)}</b></div><div>Purse<b class="${purse < 0 ? 'red-t' : 'gold'}">${fmt(purse)}</b></div>
+          <div class="kpis small"><div>Kept<b>${keep.length}${mega ? '/' + m.retain : ''}</b></div>${mega ? `<div>Slot prices<b>${fmt(bill.slabTotal)}</b></div><div>Salaries<b>${fmt(bill.payTotal)}</b></div><div>Purse used<b>${fmt(total)}</b></div>` : `<div>Salaries<b>${fmt(total)}</b></div>`}<div>Purse<b class="${purse < 0 ? 'red-t' : 'gold'}">${fmt(purse)}</b></div>
             ${mega ? `<div>RTM cards<b>${m.retain - keep.length}</b></div><div>Capped / uncapped<b>${keep.length - unc} / ${unc}</b></div>` : `<div>Slots<b>${25 - keep.length}</b></div><div>Overseas<b>${ovs}/8</b></div>`}</div>
           ${why ? `<div class="errs" style="margin-top:10px">${esc(why)}</div>` : ''}
-          <p class="muted" style="font-size:13px">${mega ? 'Retention prices go to your best players first: the highest-rated capped player you keep costs the most.' : 'Released players go into the mini-auction, where you (or a rival) can buy them back.'}
+          <p class="muted" style="font-size:13px">${mega ? `Slot prices go to your best players first: the highest-rated capped player you keep costs the most.
+            Your purse loses <b>whichever is higher</b>: the slot prices or the salaries added up. A star may want more than his slot (▲).
+            You can ask anyone you keep to take a pay cut: once each, and players the slot overpays are the likeliest to agree.
+            A cut makes up for a star's extra this year, and it's his salary from now on, which leaves more room in the mini-auction years.` : 'Released players go into the mini-auction, where you (or a rival) can buy them back.'}
             The ticks start on what a sensible club would do.</p>
           <div class="row"><button class="small" id="keepAll">${mega ? 'Keep none' : 'Keep everyone'}</button><button class="small" id="keepAI">Suggested</button><button class="small" id="rrules2">📖 Rules</button></div>
         </div>
@@ -228,11 +244,20 @@ function renderRetain() {
   $('#keepAll').onclick = () => { G.keep = new Set(mega ? [] : tm.squad.map(p => p.id)); renderRetain(); };
   $('#keepAI').onclick = () => { G.keep = null; renderRetain(); };
   $('#rrules2').onclick = showRules;
+  $$('[data-cut]').forEach(b => b.onclick = () => {
+    const p = tm.squad.find(x => x.id === +b.dataset.cut), was = bill.pay.get(p.id);
+    const take = Real.cutOffer(tm, p, G.year, bill.slabs.get(p.id));
+    G.payAsk.ans[p.id] = take;
+    toast(take != null ? `🤝 <b>${esc(p.name)}</b> agrees to ${fmt(take)} a year (was ${fmt(was)})`
+      : `🙅 <b>${esc(p.name)}</b> won't take less than ${fmt(was)}. ${Real.market(p) * 0.75 >= bill.slabs.get(p.id) ? 'He\'d get more at the auction.' : 'He says the slot price is his by right.'}`, 4000);
+    renderRetain();
+  });
   $('#keepDone').onclick = () => {
     if (Real.checkKeep(kind, tm, keep)) return;
-    G.plan = Real.plan(G.year, G.teams, G.userId, keep); G.keep = null;
+    G.plan = Real.plan(G.year, G.teams, G.userId, keep, mega ? deals : undefined); G.keep = null; G.payAsk = null;
     renderPool();
-    toast(`📋 The other clubs have made their choices: ${Object.values(G.plan.released).reduce((n, r) => n + r.length, 0)} players are up for auction`, 4500);
+    const cuts = (G.plan.cuts || []).filter(c => c.team !== G.userId).length;
+    toast(`📋 The other clubs have made their choices: ${Object.values(G.plan.released).reduce((n, r) => n + r.length, 0)} players are up for auction${cuts ? ` · ${cuts} of their retained players took a pay cut` : ''}`, 4500);
   };
 }
 
@@ -345,7 +370,7 @@ const inst = () => { const S = AS(); return S.simAll || (S.lot && (S.lot.instant
 function startAuction() { renderPool(); }
 
 const auctionHooks = () => ({
-  onSet, onLot, onBid: (lot) => { if (!inst()) { updateBid(lot, true); updateTeams(); } },
+  onSet, onLot, onBid: (lot) => { if (!inst()) { updateBid(lot, true); updateTeams(); SFX.bid(lot.bidder === G.userId); } },
   onGoing: (lot) => { if (!inst()) updateBid(lot); },
   onSold, onUnsold, onRTM: () => { }, onLog: appendLog, onUpdate: () => { updateTeams(); updateMyTeam(); updateProgress(); updateSimButtons(); autosave(); },
   onDone: () => { onDone(); autosave(); }, askRTM, askFinalRaise, askRTMMatch,
@@ -474,6 +499,7 @@ function renderAuction() {
       <div class="progress"><div id="prog" style="width:0"></div></div>
       <button class="small danger hidden" id="stopSimBtn">⏹ Stop sim</button>
       <button class="small green hidden" id="skipMatchesBtn">🏏 Skip to matches</button>
+      <button class="icon ${SFX.on ? '' : 'on'}" id="sndBtn" title="Sound on/off (M)" aria-pressed="${!SFX.on}">${SFX.on ? '🔊' : '🔇'}</button>
       <button class="icon" id="pauseBtn" title="Pause (P)">⏸</button>
       <div class="menu-wrap"><button class="icon" id="moreBtn" title="Settings & more">⚙︎</button>
         <div class="menu hidden" id="moreMenu">
@@ -522,6 +548,7 @@ function renderAuction() {
   $$('.spd').forEach(b => b.onclick = () => { G.speed = +b.dataset.s; Auction.setSpeed(G.speed); $$('.spd').forEach(x => x.classList.toggle('on', x === b)); });
   $$('.hpace').forEach(b => b.onclick = () => { G.hammer = +b.dataset.v; Auction.setHammer(G.hammer); $$('.hpace').forEach(x => x.classList.toggle('on', x === b)); });
   $('#pauseBtn').onclick = togglePause;
+  $('#sndBtn').onclick = toggleSound;
   $('#stopSimBtn').onclick = stopSimNow;
   $('#skipMatchesBtn').onclick = skipToMatches;
   $('#moreBtn').onclick = e => { e.stopPropagation(); $('#moreMenu').classList.toggle('hidden'); };
@@ -649,6 +676,11 @@ function drawSimPanel() {
       <span class="nm">${esc(x.p.name)} <span class="muted">${roleShort(x.p)} ${x.p.ovr}</span></span>${x.unsold ? '<span class="muted">unsold</span>' : `<b class="gold">${fmt(x.price)}</b>${x.rtm ? ' <span class="tag rtm">RTM</span>' : ''}`}</div>`).join('') || '<div class="muted">Starting…</div>'}</div>`;
   const f = $('#simFast'); if (f) f.onclick = () => { Auction.setSimDelay(0); drawSimPanel(); };
 }
+function toggleSound() {
+  const on = SFX.toggle(), b = $('#sndBtn');
+  if (b) { b.textContent = on ? '🔊' : '🔇'; b.classList.toggle('on', !on); b.setAttribute('aria-pressed', !on); }
+  toast(on ? '🔊 Sound on' : '🔇 Sound off', 1500);
+}
 function togglePause() {
   const S = AS(); Auction.setPaused(!S.paused); if ($('#hammer')) drawHammer();
   $('#pauseBtn').textContent = S.paused ? '▶' : '⏸';
@@ -670,6 +702,7 @@ function onLot(lot) {
   G.callStep = 0;
   if (inst()) { scheduleSimDraw(); return; }
   drawSimPanel();
+  SFX.lot();
   const p = lot.p, S = AS();
   const prevId = Auction.prevOf(p), prevT = prevId && S.teams[prevId];
   const sl = G.shortlist.has(p.id);
@@ -733,6 +766,7 @@ function showCallout(step) {
   clearTimeout(G.calloutT);
   G.calloutT = setTimeout(hideCallout, 1100);
   const st = $('#stage'); if (st) { st.dataset.step = step; }
+  SFX.call(step);
   if (navigator.vibrate && AS().lot && !AS().lot.passed) try { navigator.vibrate(step === 3 ? [40, 60, 40] : 30); } catch (e) { }
 }
 function hideCallout() { const c = $('#callout'); if (c) c.className = 'callout hidden'; const st = $('#stage'); if (st) delete st.dataset.step; }
@@ -781,6 +815,7 @@ function onSold(info) {
   if (inst()) return;
   hideCallout();
   setTimeout(() => FX.sold({ mine, steal: info.steal, record: info.record }), 120); // as the SOLD stamp lands
+  SFX.sold({ mine, steal: info.steal, record: info.record });
   const t = TBY[info.team];
   stamp(`<div class="big" style="color:${t.color === '#1C2C4C' ? '#D9B867' : t.color}">SOLD</div>
     <div class="sub">${esc(info.p.name)} → ${chip(info.team, 'lg')} <b class="gold">${fmt(info.price)}</b>${info.rtm ? ' <span class="tag rtm">RTM</span>' : ''}</div>`);
@@ -788,7 +823,7 @@ function onSold(info) {
 }
 function onUnsold(lot) {
   if (inst()) { simFeedPush({ p: lot.p, unsold: true }); return; }
-  hideCallout();
+  hideCallout(); SFX.unsold();
   stamp(`<div class="big" style="color:var(--red)">UNSOLD</div><div class="sub">${esc(lot.p.name)}</div>`, 'var(--red)');
   updateBid(lot);
 }
@@ -861,7 +896,7 @@ function showTeamModal(id) {
 /* ---------- RTM prompts (return promises) ---------- */
 function askRTM({ p, price, winner, cards }) {
   return new Promise(res => {
-    const U = AS().teams[G.userId];
+    const U = AS().teams[G.userId]; SFX.rtm();
     modal(`<div class="rtm-box"><div class="card">🃏</div><h2>Right To Match?</h2>
       <p><b>${flag(p)} ${esc(p.name)}</b> (OVR ${p.ovr}), your 2026 player, is about to be sold to ${chip(winner, 'lg')} for <b class="gold">${fmt(price)}</b>.</p>
       <p class="muted">If you raise the card, ${TBY[winner].short} get ONE final raise. Then you decide whether to match. A card is only used up if you sign the player.<br>
@@ -953,6 +988,7 @@ document.addEventListener('keydown', e => {
   else if (k === 's' || k === 'x') doPass();
   else if (k === 'j') quickBid(100);
   else if (k === 'p') togglePause();
+  else if (k === 'm') toggleSound();
 });
 
 /* =====================================================================

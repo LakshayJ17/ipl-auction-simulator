@@ -69,6 +69,49 @@ const Real = (() => {
     for (const p of keep) costs.set(p.id, p.unc ? m.uncappedCost : m.cappedCost[c++]);
     return costs;
   }
+  /* Retention pay. A retained player is paid his own salary, but the purse loses whichever is higher:
+     the slab prices added up, or the salaries added up. (The 2025 rule: KKR paid Rinku Singh ₹13 Cr
+     in his ₹18 Cr slot and lost ₹69 Cr of purse for ₹57 Cr of salaries; Klaasen's ₹23 Cr in an
+     ₹18 Cr slot cost SRH the extra.) So a pay cut doesn't free money for this auction unless it
+     offsets a star who asked for more than his slab, but it is his salary from then on, and in
+     mini-auction years the purse is the cap minus the salaries kept. */
+  const r25 = v => Math.round(v / 25) * 25;
+  const market = p => Au.baseValue(p) * 1.6; // what a player expects he'd fetch at the auction
+  // a fixed mood per player and year: asking twice, or reloading, gives the same answer
+  const mood = (p, year) => { let h = Math.imul(p.id + 1, 2654435761) ^ Math.imul(year, 40503); h = Math.imul(h ^ (h >>> 15), 2246822507); h ^= h >>> 13; return ((h >>> 0) % 1000) / 1000; };
+  // what he asks to be paid in a slot with this slab price: the slab, or more if he'd fetch more at the auction
+  function demand(p, slab) { const want = r25(market(p) * 0.75); return want > slab ? Math.min(want, r25(slab * 1.4)) : slab; }
+  // the club asks him to take less: the lowest he'll accept, or null if he won't move. About half of
+  // players just say no (the slot price is theirs by right); loyal clubs (CSK, KKR…) hear yes more often.
+  // Those who say yes go down towards what they'd fetch at the auction, but never below 70% of the slot
+  // (Rinku Singh took ₹13 Cr in an ₹18 Cr slot in 2025); stars who'd get more at the auction barely move.
+  function cutOffer(team, p, year, slab) {
+    const now = demand(p, slab), loyal = TBY[team.id].persona.rtm || 1, m = mood(p, year);
+    if (m > 0.5 * loyal) return null;
+    const floor = Math.max(market(p) * (0.6 + 0.35 * m) / loyal, slab * 0.7);
+    const take = r25(Math.min(now, floor));
+    return take <= now - 25 ? take : null;
+  }
+  // the bill for a mega-auction retention: each player's slab and salary (deals: agreed salaries by player id)
+  function megaBill(keep, deals = {}) {
+    const slabs = megaCosts(keep), pay = new Map();
+    for (const p of keep) { const d = demand(p, slabs.get(p.id)); pay.set(p.id, deals[p.id] != null ? Math.min(deals[p.id], d) : d); }
+    const add = m => Array.from(m.values()).reduce((a, b) => a + b, 0);
+    const slabTotal = add(slabs), payTotal = add(pay);
+    return { slabs, pay, slabTotal, payTotal, deduct: Math.max(slabTotal, payTotal) };
+  }
+  // AI clubs ask the players their slot overpays to take less; whoever agrees, takes less
+  function aiDeals(team, keep, year) {
+    const slabs = megaCosts(keep), deals = {};
+    for (const p of keep) {
+      const slab = slabs.get(p.id);
+      if (market(p) * 0.75 >= slab * 0.8) continue; // near enough worth his slot: not worth the awkward conversation
+      const take = cutOffer(team, p, year, slab);
+      if (take != null) deals[p.id] = take;
+    }
+    return deals;
+  }
+
   // can a club keep these players? (null = yes, otherwise why not)
   function checkKeep(kind, team, keep) {
     if (kind === 'mega') {
@@ -113,17 +156,18 @@ const Real = (() => {
     return out;
   }
   // the plan for a year's auction, from last season's squads (seasonTeams = G.teams) and the user's choice
-  function plan(year, seasonTeams, userId, userKeep) {
-    const kind = isMega(year) ? 'mega' : 'mini', teams = {}, prev = {}, released = {}, kept = new Set();
+  function plan(year, seasonTeams, userId, userKeep, userDeals) {
+    const kind = isMega(year) ? 'mega' : 'mini', teams = {}, prev = {}, released = {}, kept = new Set(), cuts = [];
     for (const T of seasonTeams) for (const p of T.squad) prev[p.id] = T.id;
     for (const T of seasonTeams) {
       const keep = (T.id === userId ? userKeep : kind === 'mega' ? aiKeepMega(T) : aiKeepMini(T)).filter(p => !retired.has(p.name));
       keep.forEach(p => kept.add(p.id));
       released[T.id] = T.squad.filter(p => !keep.includes(p));
       if (kind === 'mega') {
-        const costs = megaCosts(keep), unc = keep.filter(p => p.unc).length;
-        const squad = keep.map(p => ({ p, price: costs.get(p.id), how: 'retained' }));
-        teams[T.id] = { squad, purse: RULES.mega.purse - squad.reduce((s, x) => s + x.price, 0),
+        const bill = megaBill(keep, T.id === userId ? userDeals || {} : aiDeals(T, keep, year)), unc = keep.filter(p => p.unc).length;
+        const squad = keep.map(p => ({ p, price: bill.pay.get(p.id), how: 'retained' }));
+        for (const p of keep) if (bill.pay.get(p.id) < bill.slabs.get(p.id)) cuts.push({ team: T.id, p, slab: bill.slabs.get(p.id), pay: bill.pay.get(p.id) });
+        teams[T.id] = { squad, purse: RULES.mega.purse - bill.deduct, salaries: bill.payTotal, slabs: bill.slabTotal,
           rtm: RULES.mega.retain - keep.length, rtmC: keep.length - unc, rtmU: unc };
       } else {
         const squad = keep.map(p => ({ p, price: salaryOf(T, p), how: 'retained' }));
@@ -131,10 +175,10 @@ const Real = (() => {
       }
     }
     const pool = D.PLAYERS.filter(p => !kept.has(p.id) && !retired.has(p.name));
-    return { year, kind, teams, pool, prev: kind === 'mega' ? prev : null, ovsFeeCap: kind === 'mini' ? RULES.mini.ovsFeeCap : null, released, assumed: year >= RULES.assumedFrom, ...setsFor(pool, kind) };
+    return { year, kind, teams, pool, prev: kind === 'mega' ? prev : null, cuts, ovsFeeCap: kind === 'mini' ? RULES.mini.ovsFeeCap : null, released, assumed: year >= RULES.assumedFrom, ...setsFor(pool, kind) };
   }
 
-  return { start, plan, isMega, RULES, checkKeep, megaCosts, aiKeepMega, aiKeepMini, salaryOf, worth };
+  return { start, plan, isMega, RULES, checkKeep, megaCosts, megaBill, demand, cutOffer, market, aiKeepMega, aiKeepMini, salaryOf, worth };
 })();
 
 if (typeof module !== 'undefined' && typeof window === 'undefined') module.exports = Real;
