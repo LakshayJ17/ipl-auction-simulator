@@ -4,7 +4,7 @@ Run an IPL franchise from the auction table to the trophy. Bid against nine AI f
 
 Two ways to play:
 - **Real IPL:** start from every club's actual 2027 retentions and purse, bid in the 2027 mini-auction, then follow the IPL calendar: a mega auction with retentions in 2028, mini-auctions in 2029 and 2030, and so on.
-- **Fantasy mega auction:** no retentions. All 262 players go into one auction with ₹120 Cr each.
+- **Fantasy mega auction:** starts with no retentions. All 262 players go into one auction with ₹120 Cr each. After that it has its own IPL-style cycle: mini-auctions in 2028 and 2029 (keep who you want, release the rest), then a mega auction with retentions, pay-cut talks and RTM cards in 2030, and every three years after.
 
 **[Play it live](https://ipl-auction-hq.vercel.app)**. After your first visit it works offline, your progress is saved as you play, and you can install it on your phone or computer like an app. Or download the repo and open `index.html`: no server needed.
 
@@ -61,7 +61,7 @@ When a new version is released, it downloads in the background and loads the nex
 ## How to play
 1. Choose **Real IPL** or **Fantasy mega auction**, and pick a franchise.
 2. Check your squad and purse going in, browse the player pool and shortlist your targets.
-3. Bid with the buttons or the keyboard (`Space` bid, `S` pass, `J` +₹1 Cr, `P` pause). If you run out of money, skip straight to the matches.
+3. Bid with the buttons or the keyboard (`Space` bid, `Tab`, `Enter` or `S` pass, `J` +₹1 Cr, `P` pause). If you run out of money, skip straight to the matches.
 4. Pick your XI and Impact Player, check the forecast, and start the season.
 5. Watch or sim your matches, borrow a player in the loan window, and chase the title.
 6. After the Final, open the trade window (ask your scout for deals) and build for next year. In Real IPL mode, you then make your retentions or releases before the next auction. As in the real IPL, there's no trade window before a mega auction, so after IPL 2027 you go straight to your 2028 retentions.

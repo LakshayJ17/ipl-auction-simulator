@@ -78,7 +78,7 @@ addEventListener('popstate', () => { if (G.screen !== 'home') goHome(); });
 const RULES_HTML = `
   <div class="rules">
     <div class="panel"><h3>💰 Purse & squad</h3>
-      <p><b>₹120 Cr</b> purse per franchise. <b>No retentions</b>. Every player is in the pool.</p>
+      <p><b>2027:</b> <b>₹120 Cr</b> purse per franchise. <b>No retentions</b>. Every player is in the pool.</p>
       <p>Squad of <b>18–25</b> players, max <b>8 overseas</b>. At most <b>4 overseas</b> can be on the field. You need a wicketkeeper, so with no keeper yet your 25th slot is kept for one.</p>
       <p>Bid increments: +₹5 L below ₹1 Cr, +₹10 L to ₹2 Cr, +₹20 L to ₹3 Cr, then +₹25 L.</p></div>
     <div class="panel"><h3>🃏 Right To Match (new rule)</h3>
@@ -93,10 +93,13 @@ const RULES_HTML = `
       <p>Swaps and all-cash deals, as in the IPL. The player keeps his salary and purses adjust.</p>
       <p>Players bought at an auction can't be traded in the window straight after it, so the <b>trade window</b> opens in the off-season, before the next IPL.</p>
       <p><b>During the season</b> there are no permanent trades, only <b>loans</b>. From league match 20 to 56 you can borrow players who have played fewer than 2 matches. They play for you for the rest of the season, but never against their parent team.</p></div>
+    <div class="panel"><h3>🗓️ After 2027</h3>
+      <p><b>2028, 2029:</b> mini-auctions. Keep who you want (salaries up to <b>₹120 Cr</b>); your purse is what's left. Released players go into the auction, with no RTM.</p>
+      <p><b>2030:</b> <b>mega auction</b>. Retain up to 6 (at most 5 capped, 2 uncapped) at ₹18, 14, 11, 18, 14 Cr, ₹4 Cr uncapped; ask them for pay cuts; unused slots are RTM cards. Then mini, mini, mega again every 3 years.</p></div>
     <div class="panel"><h3>📈 Ratings & sim</h3>
       <p>OVR is built from <b>IPL 2026 numbers</b> and recent form: Batting, Power, Bowling and Control.</p>
       <p>Tags such as <b>Death Specialist</b>, <b>Powerplay Specialist</b>, <b>Finisher</b> and <b>Anchor</b> change how players perform in the ball-by-ball engine. Venues matter too: Chepauk turns, Chinnaswamy flies.</p>
-      <p class="muted">Keys: Space = Bid · J = +₹1 Cr · S = Pass · P = Pause</p></div>
+      <p class="muted">Keys: Space = Bid · J = +₹1 Cr · Tab, Enter or S = Pass · P = Pause · M = Sound</p></div>
   </div>`;
 
 /* =====================================================================
@@ -116,7 +119,7 @@ function renderHome() {
       <button class="mode-card ${real ? 'sel' : ''}" data-mode="real" role="radio" aria-checked="${real}"><b>🏟️ Real IPL</b>${badge(real ? sv : other)}
         <span>Start from every club's actual 2027 retentions and purse, then a mega auction with retentions in 2028, and on.</span></button>
       <button class="mode-card ${real ? '' : 'sel'}" data-mode="fantasy" role="radio" aria-checked="${!real}"><b>🎲 Fantasy mega auction</b>${badge(real ? other : sv)}
-        <span>No retentions: all ${FANTASY.length} players in one auction, ₹120 Cr each.</span></button>
+        <span>Starts with no retentions: all ${FANTASY.length} players in one auction, ₹120 Cr each. Then mini-auctions, and a mega auction with retentions every 3 years from 2030.</span></button>
     </div>
     ${sv ? resumeHTML(sv) : `<div class="team-grid">${TEAMS.map(t => {
       const r = real && start.teams[t.id];
@@ -189,7 +192,7 @@ function renderRealPool() {
   $('#screen').innerHTML = `<div class="wrap">
     <div class="pool-head">
       <div><h2>IPL ${plan.year} ${mega ? 'mega auction' : 'mini-auction'}${plan.when ? ` · ${esc(plan.when)}` : ''}</h2>
-        <div class="muted">${plan.pool.length} players up for auction${plan.official ? ' (the official list, 3 Dec 2026)' : ''} · ${mega ? 'RTM cards in play' : 'no RTM in a mini-auction'}${plan.assumed ? ' · rules assumed (see 📖 Rules)' : ' · real retentions'}</div></div>
+        <div class="muted">${plan.pool.length} players up for auction${plan.official ? ' (the official list, 3 Dec 2026)' : ''} · ${mega ? 'RTM cards in play' : 'no RTM in a mini-auction'}${plan.mode === 'fantasy' ? '' : plan.assumed ? ' · rules assumed (see 📖 Rules)' : ' · real retentions'}</div></div>
       <div class="row">${backBtn()}<button id="rrules">📖 Rules</button><button class="primary" id="beginBtn">Start auction →</button></div>
     </div>
     <div class="grid2">
@@ -210,16 +213,16 @@ function renderRealPool() {
 // A mini year: release anyone, the purse is the cap minus the salaries kept.
 function renderRetain() {
   G.screen = 'retain'; autosave(); window.scrollTo(0, 0);
-  const tm = myTeam(), mega = Real.isMega(G.year), kind = mega ? 'mega' : 'mini';
-  if (!G.keep) G.keep = new Set((mega ? Real.aiKeepMega(tm) : Real.aiKeepMini(tm)).map(p => p.id)); // start from what a club would sensibly do
+  const tm = myTeam(), mega = megaYear(G.year), kind = mega ? 'mega' : 'mini';
+  if (!G.keep) G.keep = new Set((mega ? Real.aiKeepMega(tm, G.mode) : Real.aiKeepMini(tm, G.mode)).map(p => p.id)); // start from what a club would sensibly do
   const keep = tm.squad.filter(p => G.keep.has(p.id)).sort((a, b) => b.ovr - a.ovr);
-  const why = Real.checkKeep(kind, tm, keep), m = Real.RULES.mega;
+  const why = Real.checkKeep(kind, tm, keep, G.mode), m = RR().mega;
   // pay-cut talks with retained players (mega years): the answers so far, by player id (null = he said no)
   if (!G.payAsk || G.payAsk.year !== G.year) G.payAsk = { year: G.year, ans: {} };
   const deals = {}; for (const [id, v] of Object.entries(G.payAsk.ans)) if (v != null) deals[id] = v;
   const bill = mega ? Real.megaBill(keep, deals) : null;
   const pay = p => mega ? bill.pay.get(p.id) : Real.salaryOf(tm, p);
-  const total = mega ? bill.deduct : keep.reduce((s, p) => s + pay(p), 0), purse = (mega ? m.purse : Real.RULES.cap) - total;
+  const total = mega ? bill.deduct : keep.reduce((s, p) => s + pay(p), 0), purse = (mega ? m.purse : RR().cap) - total;
   // the retention columns: the slot's slab price, what he'll be paid, and the pay-cut button
   const payCells = p => {
     if (!G.keep.has(p.id)) return '<td class="num muted">—</td><td class="num muted">—</td><td></td>';
@@ -235,7 +238,7 @@ function renderRetain() {
   $('#screen').innerHTML = `<div class="wrap">
     <div class="banner" style="background:linear-gradient(135deg,#243049,#121722)"><h1>${mega ? `🃏 IPL ${G.year} retentions` : `📋 IPL ${G.year} retain & release`}</h1>
       <div>${mega ? `Mega auction year: keep up to ${m.retain} players (at most ${m.capped} capped, ${m.uncapped} uncapped). Everyone else goes into the auction, and each unused slot is an RTM card.`
-        : `Mini-auction year: keep who you want. Your auction purse is ${fmt(Real.RULES.cap)} minus the salaries you keep.`}</div></div>
+        : `Mini-auction year: keep who you want. Your auction purse is ${fmt(RR().cap)} minus the salaries you keep.${G.mode === 'fantasy' ? ` The next mega auction, with retentions, is in ${nextMega(G.year)}.` : ''}`}</div></div>
     <div class="grid2 ${mega ? 'wideL' : ''}">
       <div class="panel"><h3>Your squad <span class="muted">(ticked = keep)</span></h3>
         <div class="scroll"><table class="keep"><tr><th></th><th>Player</th>${mega ? '' : '<th>Role</th>'}<th class="num">OVR</th><th class="num ${mega ? 'hide-m' : ''}">${mega ? 'Paid now' : 'Salary'}</th>${mega ? '<th class="num" title="The retention price of his slot">Slot</th><th class="num">New<span class="lbl"> salary</span></th><th></th>' : ''}</tr>
@@ -271,8 +274,8 @@ function renderRetain() {
     renderRetain();
   });
   $('#keepDone').onclick = () => {
-    if (Real.checkKeep(kind, tm, keep)) return;
-    G.plan = Real.plan(G.year, G.teams, G.userId, keep, mega ? deals : undefined); G.keep = null; G.payAsk = null;
+    if (Real.checkKeep(kind, tm, keep, G.mode)) return;
+    G.plan = Real.plan(G.year, G.teams, G.userId, keep, mega ? deals : undefined, G.mode); G.keep = null; G.payAsk = null;
     renderPool();
     const cuts = (G.plan.cuts || []).filter(c => c.team !== G.userId).length;
     toast(`📋 The other clubs have made their choices: ${Object.values(G.plan.released).reduce((n, r) => n + r.length, 0)} players are up for auction${cuts ? ` · ${cuts} of their retained players took a pay cut` : ''}`, 4500);
@@ -291,8 +294,8 @@ let saveTimer = null, saveWarned = false;
 function saveSummary() {
   const S = G.season, A = AS();
   let where = 'Picking the XI';
-  if (G.screen === 'pool') where = G.mode === 'real' && G.plan ? `Before the ${G.plan.kind === 'mega' ? 'mega' : 'mini'}-auction` : 'Before the auction';
-  else if (G.screen === 'retain') where = `${Real.isMega(G.year) ? 'Retentions' : 'Retain & release'}, before the auction`;
+  if (G.screen === 'pool') where = G.plan ? `Before the ${G.plan.kind === 'mega' ? 'mega' : 'mini'}-auction` : 'Before the auction';
+  else if (G.screen === 'retain') where = `${megaYear(G.year) ? 'Retentions' : 'Retain & release'}, before the auction`;
   else if (G.screen === 'auction' && !G.auctionDone) {
     const U = A.teams[G.userId], lot = (A.lot && !A.lot.done ? A.idx - 1 : A.idx) + 1;
     where = `${A.phase === 'accel' ? 'Accelerated Round' : `Auction · lot ${Math.min(lot, A.lots.length)} of ${A.lots.length}`} · ${U.squad.length} players · ${fmt(U.purse)} left`;
@@ -387,7 +390,11 @@ function restoreGame({ G: g, A: a }) {
 const AS = () => Auction.S;
 const inst = () => { const S = AS(); return S.simAll || (S.lot && (S.lot.instant || S.simSet === S.lot.set || S.skipSet === S.lot.set)); };
 
-function startAuction() { renderPool(); }
+function startAuction() { G.plan = null; G.lastAuctionYear = null; renderPool(); }
+// this mode's calendar and rules (real.js): a mega auction every 3 years, from 2028 (Real IPL) or 2030 (Fantasy)
+const megaYear = y => Real.isMega(y, G.mode);
+const RR = () => Real.rules(G.mode);
+const nextMega = y => { let n = y + 1; while (!megaYear(n)) n++; return n; };
 // A game that hasn't really started (the pool before your first auction) has nothing to keep:
 // ← Back returns to the team picker and forgets it.
 const isFresh = () => G.screen === 'pool' && !AS().started && !G.season && !G.lastAuctionYear && G.year === 2027;
@@ -403,7 +410,7 @@ const auctionHooks = () => ({
 function beginAuction() {
   G.screen = 'auction'; G.auctionDone = false; G.skipToMatches = false; G.squadAtSkip = 0;
   G.teams = null; G.season = null; G.forecast = null; G.lastAuctionYear = G.year; // squads are rebuilt from the auction
-  Auction.init(G.userId, auctionHooks(), G.mode === 'real' ? G.plan : undefined);
+  Auction.init(G.userId, auctionHooks(), G.plan || undefined);
   Auction.setSpeed(G.speed); Auction.setHammer(G.hammer);
   renderAuction();
   Auction.run();
@@ -425,7 +432,7 @@ G.shortlist = new Set(); G.poolCat = 'ALL'; G.poolSet = 'ALL'; G.poolSort = 'set
 // The current auction's sets: in Real IPL mode this year's (the official list in 2027), otherwise the
 // fantasy sets. A player's set and base price can differ from auction to auction.
 const FANTASY = PLAYERS.filter(p => !p.realOnly); // the fantasy auction's players
-const realPlan = () => G.mode === 'real' && G.plan && G.plan.sets ? G.plan : null;
+const realPlan = () => G.plan && G.plan.sets ? G.plan : null; // this auction's plan (every auction but Fantasy's first)
 const curSets = () => (realPlan() || { sets: SETS }).sets;
 const SBY = new Proxy({}, { get: (_, code) => curSets().find(s => s.code === code) });
 const SBYNAME = new Proxy({}, { get: (_, name) => curSets().find(s => s.name === name) });
@@ -461,14 +468,14 @@ function poolPanel() {
     <div class="scroll pool-scroll" id="poolList"></div>`;
 }
 // the players up for auction (real mode: this year's pool) and the team each played for last
-const poolPlayers = () => G.mode === 'real' && G.plan ? G.plan.pool : FANTASY;
-const lastTeam = p => G.mode === 'real' && G.plan && G.plan.prev ? G.plan.prev[p.id] || null : p.prev;
+const poolPlayers = () => G.plan ? G.plan.pool : FANTASY;
+const lastTeam = p => G.plan && G.plan.prev ? G.plan.prev[p.id] || null : p.prev;
 function renderPoolList(withStatus) {
   const q = G.poolQ.trim().toLowerCase();
   let list = poolPlayers().filter(p => catMatch(p, G.poolCat) && (G.poolSet === 'ALL' || setOfP(p) === G.poolSet));
   if (q) list = list.filter(p => p.name.toLowerCase().includes(q));
   list.sort(G.poolSort === 'name' ? (a, b) => a.name.localeCompare(b.name) : G.poolSort === 'ovr' ? (a, b) => b.ovr - a.ovr : (a, b) => setOrder(setOfP(a)) - setOrder(setOfP(b)) || b.ovr - a.ovr);
-  $('#poolList').innerHTML = `<table class="pool"><tr><th></th><th>Player</th><th class="hide-m">Role</th><th class="num">OVR</th><th>Set</th><th class="num hide-m">Base</th><th class="hide-m">${G.mode === 'real' ? 'Last' : '2026'}</th>${withStatus ? '<th>Status</th>' : ''}</tr>
+  $('#poolList').innerHTML = `<table class="pool"><tr><th></th><th>Player</th><th class="hide-m">Role</th><th class="num">OVR</th><th>Set</th><th class="num hide-m">Base</th><th class="hide-m">${G.plan ? 'Last' : '2026'}</th>${withStatus ? '<th>Status</th>' : ''}</tr>
     ${list.map(p => `<tr><td><button class="star ${G.shortlist.has(p.id) ? 'on' : ''}" data-star="${p.id}" aria-label="Shortlist ${esc(p.name)}">${G.shortlist.has(p.id) ? '★' : '☆'}</button></td>
       <td>${flag(p)} ${pl(p)}${p.ovs ? ' <span class="muted">✈</span>' : ''}</td><td class="hide-m">${roleShort(p)}</td><td class="num"><b>${p.ovr}</b></td><td>${setTag(setOfP(p))}</td><td class="num hide-m">${fmt(baseOfP(p))}</td>
       <td class="hide-m">${lastTeam(p) ? chip(lastTeam(p)) : '<span class="muted">—</span>'}</td>${withStatus ? `<td>${poolStatus(p)}</td>` : ''}</tr>`).join('')}</table>
@@ -492,7 +499,7 @@ function auctionOrderHTML() {
   return `<div class="setflow">${curSets().map(s => `<span class="gtag ${setCls(s)}" title="${esc(s.name)} · ${s.n} players · base ${fmt(s.base)}">${s.code} <small>${fmt(s.base).replace('₹', '')}</small></span>`).join('')}</div>`;
 }
 function renderPool() {
-  if (G.mode === 'real') return renderRealPool();
+  if (G.plan) return renderRealPool();
   G.screen = 'pool'; autosave(); window.scrollTo(0, 0);
   setTop(chip(G.userId));
   $('#screen').innerHTML = `<div class="wrap">
@@ -556,7 +563,7 @@ function renderAuction() {
         <div class="dock" id="dock">
           <div class="quick">${[[50, '+₹50 L'], [100, '+₹1 Cr'], [200, '+₹2 Cr']].map(([d, l]) => `<button class="small" data-qb="${d}">${l}</button>`).join('')}</div>
           <div class="actions">
-            <button class="passbtn" id="passBtn">Pass</button>
+            <button class="passbtn" id="passBtn" title="Pass (Tab, Enter or S)">Pass</button>
             <button class="primary bidbtn" id="bidBtn">BID</button>
           </div>
         </div>
@@ -1009,10 +1016,10 @@ document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts (Cmd+S, Ctrl+J…) aren't bids or passes
   const k = e.key.toLowerCase();
-  if (k === ' ') e.preventDefault();
+  if (k === ' ' || k === 'enter' || (k === 'tab' && !e.shiftKey)) e.preventDefault(); // Enter mustn't also click the focused button
   if (e.repeat) return; // holding a key down mustn't keep bidding
   if (k === ' ' || k === 'b') { e.preventDefault(); doBid(); }
-  else if (k === 's' || k === 'x') doPass();
+  else if (k === 's' || k === 'x' || k === 'enter' || (k === 'tab' && !e.shiftKey)) doPass();
   else if (k === 'j') quickBid(100);
   else if (k === 'p') togglePause();
 });
@@ -1096,7 +1103,7 @@ function runForecast() {
   $('#reFc').onclick = () => { el.innerHTML = '<h3>Power rankings</h3><div class="muted">🔮 Simulating…</div>'; setTimeout(runForecast, 40); };
 }
 
-const hadAuction = () => G.mode === 'real' ? G.lastAuctionYear === G.year : G.year === 2027;
+const hadAuction = () => G.lastAuctionYear === G.year || (G.mode !== 'real' && G.year === 2027);
 function renderReview() {
   const teamBtns = `<div class="row" style="margin-top:10px;gap:6px">${G.teams.map(t => `<button class="small" data-tm="${t.id}">${chip(t.id)}</button>`).join('')}</div>`;
   if (!hadAuction()) {
@@ -1655,7 +1662,7 @@ function showScorecardThen(res, after) {
 function renderEnd() {
   G.screen = 'end'; autosave();
   const S = G.season;
-  const megaNext = G.mode === 'real' && Real.isMega(S.year + 1); // no trade window before a mega auction
+  const megaNext = megaYear(S.year + 1); // no trade window before a mega auction
   const champ = TBY[S.champion];
   const fin = S.playoffs.find(f => f.stage === 'Final').result;
   const me = Season.finishFor(S, G.userId);
@@ -1882,13 +1889,13 @@ function renderTrades() {
   $('#trDone').onclick = () => toNextYear(ny);
 }
 // On to next season: AI clubs re-pick their XIs, the user's selection loses anyone who's gone.
-// Real IPL mode goes to the retentions / releases and the auction; fantasy straight to the squad.
+// Then the retentions (mega year) or retain & release (mini year), and that year's auction.
 function toNextYear(ny) {
   for (const T of G.teams) if (T.id !== G.userId) T.sel = Engine.autoSelect(T.squad);
   Trade.fixSel(myTeam(), false);
   setYear(ny); G.season = null; G.forecast = null; G.tradeWin = null; G.tab = 'results';
   window.scrollTo(0, 0);
-  if (G.mode === 'real') { G.keep = null; renderRetain(); } else renderPost();
+  G.keep = null; renderRetain();
 }
 
 /* =====================================================================
